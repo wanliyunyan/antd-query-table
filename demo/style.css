@@ -1,0 +1,109 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f5f7fb;
+  color: #18253d;
+  font:
+    14px/1.5 Inter,
+    system-ui,
+    -apple-system,
+    'PingFang SC',
+    sans-serif;
+}
+
+.page {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 0 clamp(14px, 4vw, 44px) 40px;
+}
+
+.header {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid #dce3ee;
+}
+
+.header a {
+  color: #2454a6;
+  text-underline-offset: 4px;
+}
+.product {
+  font-weight: 650;
+}
+
+.introduction {
+  margin: 28px 0 20px;
+}
+.introduction h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 36px);
+  letter-spacing: -0.03em;
+}
+.introduction p {
+  margin: 6px 0 0;
+  color: #4c5b72;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid #dce3ee;
+  border-radius: 12px;
+}
+
+.filter-panel {
+  padding: 16px 20px 0;
+  margin-bottom: 16px;
+}
+.filter-panel .ant-form-item {
+  margin-bottom: 16px;
+}
+.keyword {
+  width: min(220px, 64vw);
+}
+.status {
+  min-width: 132px;
+}
+.table-panel {
+  padding: 0 18px;
+}
+.table-panel .ant-alert {
+  margin-bottom: 12px;
+}
+.toolbar {
+  padding: 16px 0;
+}
+.toolbar h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.result-count {
+  color: #4c5b72;
+  font-size: 13px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #edf3ff;
+  color: #244b88;
+  font-size: 13px;
+  flex: none;
+}
+
+.member-name,
+.member-email {
+  display: block;
+}
+.member-email {
+  color: #4c5b72;
+  font-size: 12px;
+}
