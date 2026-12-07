@@ -12,6 +12,12 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
+      - name: Match the repository's Git object format
+        shell: bash
+        run: |
+          if [[ ${#GITHUB_SHA} == 64 ]]; then
+            echo 'GIT_DEFAULT_HASH=sha256' >> "$GITHUB_ENV"
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
