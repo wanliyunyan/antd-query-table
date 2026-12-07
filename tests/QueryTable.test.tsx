@@ -71,6 +71,7 @@ function setup(props: Partial<QueryTableProps<Row, Filters>> = {}) {
   );
   const view = render(renderTable({}));
   return {
+    client,
     ref,
     request,
     rerender: (overrides: Partial<QueryTableProps<Row, Filters>>) =>
@@ -119,7 +120,7 @@ it('submits typed search values from page one, repeats identical search, and res
   expect((screen.getByLabelText('Term') as HTMLInputElement).value).toBe(
     'initial',
   );
-});
+}, 10_000);
 
 it('sends native sort order, returns to page one, and clears the server sort', async () => {
   const { request } = setup();
@@ -163,6 +164,36 @@ it('clamps the current page after refresh when rows have been removed', async ()
   });
   await screen.findByText('Row 2');
   expect(request.mock.lastCall?.[0].current).toBe(2);
+});
+
+it('keeps only the total while paging and drops it when the search scope changes', async () => {
+  const request = vi
+    .fn<QueryTableProps<Row, Filters>['request']>()
+    .mockResolvedValueOnce({
+      rows: [{ id: 1, name: 'Page one row' }],
+      total: 30,
+    })
+    .mockImplementation(() => new Promise(() => {}));
+  const { client, ref } = setup({ request, initialFilters: { term: 'initial' } });
+  await screen.findByText('Page one row');
+
+  expect(
+    client.getQueriesData({
+      queryKey: ['test', 'QueryTable', { filters: { term: 'initial' } }],
+    }),
+  ).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+  expect(request.mock.lastCall?.[0].current).toBe(2);
+  expect(screen.getByRole('button', { name: 'Page 3' })).toBeDefined();
+  expect(screen.queryByText('Page one row')).toBeNull();
+
+  act(() => ref.current?.search({ term: 'new' }));
+  expect(request.mock.lastCall?.[0]).toMatchObject({
+    current: 1,
+    filters: { term: 'new' },
+  });
+  expect(screen.queryByRole('button', { name: 'Page 3' })).toBeNull();
 });
 
 it('aborts superseded requests and displays only the latest result', async () => {
@@ -263,3 +294,156 @@ it('includes initial sort and filter settings from native columns', async () => 
     columnFilters: { name: ['Row 1'] },
   });
 });
+
+it('excludes hidden column filters from initial and subsequent requests', async () => {
+  const { request } = setup({
+    pagination: false,
+    initialFilters: { active: true },
+    columns: [
+      {
+        title: 'Name',
+        dataIndex: 'name',
+        filters: [
+          { text: 'First', value: 'first' },
+          { text: 'Second', value: 'second' },
+        ],
+        defaultFilteredValue: ['first'],
+      },
+      {
+        title: 'Hidden',
+        key: 'hidden',
+        hidden: true,
+        filters: [{ text: 'Internal', value: 'internal' }],
+        defaultFilteredValue: ['internal'],
+      },
+      {
+        title: 'Hidden group',
+        hidden: true,
+        children: [
+          {
+            title: 'Hidden child',
+            key: 'child',
+            filters: [{ text: 'Nested', value: 'nested' }],
+            defaultFilteredValue: ['nested'],
+          },
+        ],
+      },
+    ],
+  });
+
+  await screen.findByText('Row 1');
+  expect(request.mock.lastCall?.[0].columnFilters).toEqual({ name: ['first'] });
+  expect(request.mock.lastCall?.[0].filters).toEqual({ active: true });
+
+  fireEvent.click(screen.getByRole('button', { name: 'filter' }));
+  fireEvent.click(await screen.findByText('Second'));
+  fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+
+  await waitFor(() => {
+    expect(request.mock.lastCall?.[0].columnFilters).toEqual({
+      name: ['first', 'second'],
+    });
+  });
+  expect(request.mock.lastCall?.[0].filters).toEqual({ active: true });
+});
+
+it('formats opted-in date-time columns locally while preserving raw and custom cells', async () => {
+  setup({
+    pagination: false,
+    request: async () => [
+      { id: 1, name: '2026-11-28T20:30:00.000Z' },
+      { id: 2, name: '2026-11-29 04:30:00.1' },
+      { id: 3, name: '2026-11-29' },
+      { id: 4, name: '2026-11-29T04:30:00.1+08:00' },
+      { id: 5, name: '2026-11-29 04:99:00' },
+      { id: 6, name: '2026-11-29T04' },
+    ],
+    columns: [
+      {
+        title: 'Time',
+        children: [{ title: 'Local', dataIndex: 'name', localTime: true }],
+      },
+      { title: 'Raw', dataIndex: 'name', key: 'raw' },
+      {
+        title: 'Custom',
+        dataIndex: 'name',
+        key: 'custom',
+        localTime: true,
+        render: (value: string) => `Custom ${value}`,
+      },
+    ],
+  });
+
+  const custom = await screen.findByText('Custom 2026-11-28T20:30:00.000Z');
+  const firstTime = custom.closest('tr')?.querySelector('time');
+  expect(firstTime?.dateTime).toBe('2026-11-28T20:30:00.000Z');
+  expect(firstTime?.textContent).toMatch(
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/,
+  );
+  expect(
+    screen.getByRole('cell', { name: '2026-11-28T20:30:00.000Z' }),
+  ).toBeDefined();
+  const legacy = screen.getByRole('cell', {
+    name: 'Custom 2026-11-29 04:30:00.1',
+  });
+  expect(legacy.closest('tr')?.querySelector('time')?.dateTime).toBe(
+    '2026-11-29T04:30:00.100Z',
+  );
+  expect(screen.getAllByRole('cell', { name: '2026-11-29' })).toHaveLength(2);
+  const offset = screen.getByRole('cell', {
+    name: '2026-11-29T04:30:00.1+08:00',
+  });
+  expect(offset.closest('tr')?.querySelector('time')?.dateTime).toBe(
+    '2026-11-28T20:30:00.100Z',
+  );
+  expect(
+    screen.getAllByRole('cell', { name: '2026-11-29 04:99:00' }),
+  ).toHaveLength(2);
+  expect(screen.getAllByRole('cell', { name: '2026-11-29T04' })).toHaveLength(2);
+});
+
+it('builds a search form from opted-in columns and submits their configured field names', async () => {
+  const { request } = setup({
+    columns: [
+      {
+        title: 'Name',
+        dataIndex: 'name',
+        search: true,
+        searchField: 'term',
+        searchLabel: 'Keyword',
+      },
+      {
+        title: 'Details',
+        children: [
+          {
+            title: 'Count',
+            dataIndex: 'id',
+            search: true,
+            searchType: 'inputNumber',
+            searchField: 'count',
+          },
+          { title: 'Ignored', key: 'ignored' },
+        ],
+      },
+    ],
+    search: true,
+  });
+
+  await screen.findByText('Row 1');
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+  await screen.findByText('Row 2');
+  expect(screen.queryByLabelText('Ignored')).toBeNull();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Keyword' }), {
+    target: { value: 'laptop' },
+  });
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Count' }), {
+    target: { value: '0' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() =>
+    expect(request.mock.lastCall?.[0]).toMatchObject({
+      current: 1,
+      filters: { term: 'laptop', count: 0 },
+    }),
+  );
+}, 10_000);

@@ -1,23 +1,32 @@
-import { CloseCircleOutlined, ReloadOutlined } from '@ant-design/icons';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  CloseCircleOutlined,
+  DeleteOutlined,
+  ReloadOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   Button,
   ConfigProvider,
+  Empty,
   Flex,
-  Form,
-  Input,
-  Select,
+  Popconfirm,
+  Segmented,
   Tag,
   Tooltip,
 } from 'antd';
-import type { TableProps } from 'antd';
 import zhCN from 'antd/es/locale/zh_CN.js';
-import { useState } from 'react';
+import dayjs from 'dayjs';
+import { useRef, useState } from 'react';
 import type { Key } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { QueryTable } from '../src/index.js';
-import type { QueryTableParams } from '../src/index.js';
+import type { QueryTableColumn, QueryTableParams } from '../src/index.js';
 import './style.css';
 
 type Member = {
@@ -29,7 +38,14 @@ type Member = {
   active: boolean;
   joined: string;
 };
-type Filters = { keyword: string; active: boolean };
+type Filters = {
+  keyword: string;
+  active: boolean;
+  memberId: number;
+  joinedFrom: string;
+};
+type Mode = 'paged' | 'all';
+const membersKey = ['demo', 'members'] as const;
 const names = [
   '林晓',
   '陈子墨',
@@ -49,20 +65,28 @@ const names = [
   '苏知雨',
 ];
 const teams = ['产品设计', '平台工程', '客户成功', '数据分析'];
-const members: Member[] = Array.from({ length: 48 }, (_, index) => ({
+const sampleMembers: Member[] = Array.from({ length: 48 }, (_, index) => ({
   id: index + 1,
   name: names[index % names.length],
   email: 'member' + (index + 1) + '@example.com',
   team: teams[index % teams.length],
   role: ['管理员', '编辑者', '观察者', '编辑者'][index % 4],
   active: index % 6 !== 4,
-  joined: new Date(Date.UTC(2026, 10, 28 - index)).toISOString().slice(0, 10),
+  joined: new Date(Date.UTC(2026, 10, 28 - index, 20, 30)).toISOString(),
 }));
 
-const columns: TableProps<Member>['columns'] = [
+const columns: QueryTableColumn<Member>[] = [
   {
     title: '成员',
     dataIndex: 'name',
+    search: true,
+    searchField: 'keyword',
+    searchLabel: '姓名或邮箱',
+    searchProps: {
+      allowClear: true,
+      placeholder: '搜索成员',
+      className: 'keyword',
+    },
     width: 220,
     render: (name, member) => (
       <Flex gap="small" align="center">
@@ -77,6 +101,22 @@ const columns: TableProps<Member>['columns'] = [
     ),
   },
   {
+    title: '编号',
+    dataIndex: 'id',
+    width: 90,
+    sorter: { multiple: 1 },
+    search: true,
+    searchType: 'inputNumber',
+    searchField: 'memberId',
+    searchLabel: '成员编号',
+    searchProps: {
+      min: 1,
+      precision: 0,
+      placeholder: '例如 17',
+      className: 'member-id',
+    },
+  },
+  {
     title: '团队',
     dataIndex: 'team',
     width: 130,
@@ -86,6 +126,17 @@ const columns: TableProps<Member>['columns'] = [
   {
     title: '状态',
     dataIndex: 'active',
+    search: true,
+    searchType: 'select',
+    searchProps: {
+      allowClear: true,
+      placeholder: '全部状态',
+      className: 'status',
+      options: [
+        { label: '已启用', value: 'enabled' },
+        { label: '已停用', value: 'disabled' },
+      ],
+    },
     width: 115,
     render: (active: boolean) => (
       <Tag color={active ? 'success' : 'default'}>
@@ -93,10 +144,27 @@ const columns: TableProps<Member>['columns'] = [
       </Tag>
     ),
   },
-  { title: '加入日期', dataIndex: 'joined', width: 135, sorter: true },
+  {
+    title: '加入时间（本地）',
+    dataIndex: 'joined',
+    width: 175,
+    localTime: true,
+    sorter: { multiple: 2 },
+    search: true,
+    searchType: 'datepicker',
+    searchField: 'joinedFrom',
+    searchLabel: '加入日期起点',
+    searchProps: {
+      showTime: false,
+      format: 'YYYY-MM-DD',
+      placeholder: '选择日期',
+    },
+  },
+  { title: '加入时间（UTC）', dataIndex: 'joined', key: 'joinedUtc', width: 225 },
 ];
 
-async function requestMembers(
+function queryMembers(
+  members: readonly Member[],
   {
     current,
     pageSize,
@@ -104,19 +172,8 @@ async function requestMembers(
     sort,
     columnFilters,
   }: QueryTableParams<Filters>,
-  signal: AbortSignal,
+  mode: Mode,
 ) {
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort);
-      resolve();
-    }, 240);
-    function abort() {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }
-    signal.addEventListener('abort', abort, { once: true });
-  });
   const keyword = filters.keyword?.toLowerCase() ?? '';
   const filtered = members.filter(
     (member) =>
@@ -124,26 +181,73 @@ async function requestMembers(
         value.toLowerCase().includes(keyword),
       ) &&
       (filters.active === undefined || filters.active === member.active) &&
+      (filters.memberId === undefined || filters.memberId === member.id) &&
+      (filters.joinedFrom === undefined ||
+        filters.joinedFrom <= member.joined) &&
       (!columnFilters.team?.length || columnFilters.team.includes(member.team)),
   );
-  const dateSort = sort.find(({ field }) => field === 'joined');
-  if (dateSort) {
-    filtered.sort((a, b) =>
-      dateSort.order === 'ascend'
-        ? a.joined.localeCompare(b.joined)
-        : b.joined.localeCompare(a.joined),
-    );
+  if (sort.length) {
+    filtered.sort((a, b) => {
+      for (const { field, order } of sort) {
+        const difference =
+          field === 'joined' ? a.joined.localeCompare(b.joined) : a.id - b.id;
+        if (difference) return order === 'ascend' ? difference : -difference;
+      }
+      return 0;
+    });
   }
-  return {
-    rows: filtered.slice((current - 1) * pageSize, current * pageSize),
-    total: filtered.length,
-  };
+  return mode === 'all'
+    ? filtered
+    : {
+        rows: filtered.slice((current - 1) * pageSize, current * pageSize),
+        total: filtered.length,
+      };
+}
+
+function waitForResponse(signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, 350);
+    function abort() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    if (signal.aborted) abort();
+    else signal.addEventListener('abort', abort, { once: true });
+  });
 }
 
 const client = new QueryClient();
 
 function Demo() {
+  const queryClient = useQueryClient();
+  const [mode, setMode] = useState<Mode>('paged');
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const [lastRequest, setLastRequest] = useState<QueryTableParams<Filters>>();
+  const members = useRef(sampleMembers);
+  const failNextRequest = useRef(false);
+
+  async function requestMembers(
+    params: QueryTableParams<Filters>,
+    signal: AbortSignal,
+  ) {
+    setLastRequest(params);
+    const fail = failNextRequest.current;
+    failNextRequest.current = false;
+    await waitForResponse(signal);
+    if (fail) throw new Error('模拟请求失败');
+    return queryMembers(members.current, params, mode);
+  }
+
+  async function removeSelectedMembers() {
+    const keys = new Set(selectedRowKeys);
+    members.current = members.current.filter(({ id }) => !keys.has(id));
+    setSelectedRowKeys([]);
+    await queryClient.invalidateQueries({ queryKey: membersKey });
+  }
+
   return (
     <main className="page">
       <header className="header">
@@ -152,16 +256,40 @@ function Demo() {
       </header>
       <div className="introduction">
         <h1>成员目录</h1>
-        <p>按姓名、邮箱、状态或团队查找成员。</p>
+        <p>使用模拟数据体验搜索、分页和批量操作。</p>
+      </div>
+      <div className="mode-bar">
+        <Segmented<Mode>
+          aria-label="数据加载方式"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { label: '服务端分页', value: 'paged' },
+            { label: '整表加载', value: 'all' },
+          ]}
+        />
       </div>
       <QueryTable<Member, Filters>
-        queryKey={['demo', 'members']}
+        queryKey={[...membersKey, mode]}
         request={requestMembers}
         columns={columns}
-        pagination={{
-          defaultPageSize: 8,
-          showSizeChanger: true,
-          pageSizeOptions: [8, 16, 24],
+        pagination={
+          mode === 'paged'
+            ? {
+                defaultPageSize: 8,
+                showSizeChanger: true,
+                pageSizeOptions: [8, 16, 24],
+              }
+            : false
+        }
+        labels={{ error: '模拟请求失败，请重试' }}
+        locale={{
+          emptyText: (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="没有符合条件的成员"
+            />
+          ),
         }}
         rowSelection={{
           selectedRowKeys,
@@ -169,31 +297,17 @@ function Demo() {
           preserveSelectedRowKeys: true,
         }}
         search={{
-          fields: (
-            <>
-              <Form.Item name="keyword" label="姓名或邮箱">
-                <Input allowClear placeholder="搜索成员" className="keyword" />
-              </Form.Item>
-              <Form.Item name="active" label="状态">
-                <Select
-                  allowClear
-                  placeholder="全部状态"
-                  className="status"
-                  options={[
-                    { label: '已启用', value: true },
-                    { label: '已停用', value: false },
-                  ]}
-                />
-              </Form.Item>
-            </>
-          ),
-          mapValues: (values) => ({
+          mapValues: ({ keyword, active, memberId, joinedFrom }) => ({
             keyword:
-              typeof values.keyword === 'string'
-                ? values.keyword.trim() || undefined
+              typeof keyword === 'string'
+                ? keyword.trim() || undefined
                 : undefined,
             active:
-              typeof values.active === 'boolean' ? values.active : undefined,
+              typeof active === 'string' ? active === 'enabled' : undefined,
+            memberId: typeof memberId === 'number' ? memberId : undefined,
+            joinedFrom: dayjs.isDayjs(joinedFrom)
+              ? joinedFrom.startOf('day').toISOString()
+              : undefined,
           }),
         }}
         toolbar={({ fetching, refresh, total }) => (
@@ -217,13 +331,43 @@ function Demo() {
                 </span>
               )}
               {selectedRowKeys.length > 0 && (
-                <Button
-                  icon={<CloseCircleOutlined aria-hidden />}
-                  onClick={() => setSelectedRowKeys([])}
-                >
-                  清除选择
-                </Button>
+                <>
+                  <Popconfirm
+                    title={`删除已选的 ${selectedRowKeys.length} 位成员？`}
+                    description="删除仅作用于当前演示，重新加载页面可恢复数据。"
+                    okText="确认删除"
+                    cancelText="取消"
+                    okButtonProps={{
+                      danger: true,
+                      icon: <DeleteOutlined aria-hidden />,
+                    }}
+                    cancelButtonProps={{
+                      icon: <CloseCircleOutlined aria-hidden />,
+                    }}
+                    onConfirm={removeSelectedMembers}
+                  >
+                    <Button danger icon={<DeleteOutlined aria-hidden />}>
+                      删除所选
+                    </Button>
+                  </Popconfirm>
+                  <Button
+                    icon={<CloseCircleOutlined aria-hidden />}
+                    onClick={() => setSelectedRowKeys([])}
+                  >
+                    清除选择
+                  </Button>
+                </>
               )}
+              <Button
+                icon={<WarningOutlined aria-hidden />}
+                disabled={fetching}
+                onClick={() => {
+                  failNextRequest.current = true;
+                  void refresh();
+                }}
+              >
+                模拟失败
+              </Button>
               <Tooltip title="刷新">
                 <Button
                   aria-label="刷新"
@@ -242,6 +386,12 @@ function Demo() {
             </section>
             <section className="panel table-panel" aria-label="成员列表">
               {toolbar}
+              {lastRequest && (
+                <details className="request-details">
+                  <summary>最近一次请求</summary>
+                  <pre>{JSON.stringify(lastRequest, null, 2)}</pre>
+                </details>
+              )}
               {errorView}
               {table}
             </section>

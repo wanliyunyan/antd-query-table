@@ -15,9 +15,8 @@ body {
 }
 
 .page {
-  max-width: 1152px;
-  margin: 0 auto;
-  padding: 0 clamp(14px, 4vw, 44px) 40px;
+  width: 100%;
+  padding: 0 clamp(14px, 2vw, 24px) 40px;
 }
 
 .header {
@@ -50,6 +49,10 @@ body {
   color: #4c5b72;
 }
 
+.mode-bar {
+  margin-bottom: 12px;
+}
+
 .panel {
   background: #fff;
   border: 1px solid #dce3ee;
@@ -69,6 +72,9 @@ body {
 .status {
   min-width: 132px;
 }
+.member-id {
+  width: 116px;
+}
 .table-panel {
   padding: 0 18px;
 }
@@ -85,6 +91,25 @@ body {
 .result-count {
   color: #4c5b72;
   font-size: 13px;
+}
+
+.request-details {
+  margin-bottom: 12px;
+  padding: 6px 10px;
+  border: 1px solid #dce3ee;
+  border-radius: 8px;
+}
+.request-details summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+.request-details pre {
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f5f7fb;
+  overflow: auto;
 }
 
 .avatar {
