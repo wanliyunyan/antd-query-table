@@ -1,5 +1,5 @@
 import { hashKey, useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import type {
   QueryTablePage,
@@ -8,7 +8,7 @@ import type {
   QueryTableResult,
   TableChange,
 } from '../types.js';
-import { getInitialColumnState, getSort } from '../utils/columns.js';
+import { getColumnState, getSort } from '../utils/columns.js';
 
 type UseQueryTableOptions<Row extends object, Filters extends object> = Pick<
   QueryTableProps<Row, Filters>,
@@ -19,7 +19,7 @@ type UseQueryTableOptions<Row extends object, Filters extends object> = Pick<
   | 'initialFilters'
   | 'queryOptions'
   | 'onChange'
->;
+> & { readInitialFilters?: () => Partial<Filters> };
 
 function normalizeResult<Row>(
   result: QueryTableResult<Row>,
@@ -33,23 +33,45 @@ export function useQueryTable<Row extends object, Filters extends object>({
   request,
   pagination,
   initialFilters,
+  readInitialFilters,
   queryOptions,
   onChange,
 }: UseQueryTableOptions<Row, Filters>) {
-  const [params, setParams] = useState<QueryTableParams<Filters>>(() => ({
+  const columnState = useMemo(() => getColumnState<Row>(columns), [columns]);
+  const initialParams = (
+    filters = initialFilters ?? {},
+  ): QueryTableParams<Filters> => ({
     current: 1,
     pageSize: (pagination && pagination.defaultPageSize) || 10,
-    filters: initialFilters ?? {},
-    ...getInitialColumnState<Row>(columns),
-  }));
+    filters,
+    sort: columnState.sort,
+    columnFilters: columnState.columnFilters,
+  });
+  let [params, setParams] = useState(() => initialParams());
+  const [filtersReady, setFiltersReady] = useState(() => !readInitialFilters);
+  useEffect(() => {
+    if (filtersReady || !readInitialFilters) return;
+    const filters = readInitialFilters();
+    setParams((previous) => ({ ...previous, filters }));
+    setFiltersReady(true);
+  }, [filtersReady, readInitialFilters]);
+
+  const { hasControlledSort, hasControlledFilters } = columnState;
+  const sort = hasControlledSort ? columnState.sort : params.sort;
+  const columnFilters = hasControlledFilters ? columnState.columnFilters : params.columnFilters;
+  if ((hasControlledSort || hasControlledFilters) &&
+      hashKey([sort, columnFilters]) !== hashKey([params.sort, params.columnFilters])) {
+    // Apply controlled values before querying so the new conditions start on page one.
+    params = { ...params, current: 1, sort, columnFilters };
+    setParams(params);
+  }
   const paginated = pagination !== false;
   const { current, ...criteria } = params;
   const resultKey = [...queryKey, 'QueryTable', { ...criteria, paginated }];
 
   const result = useQuery({
-    retry: false,
-    refetchOnWindowFocus: false,
     ...queryOptions,
+    ...(readInitialFilters && !filtersReady && { enabled: false }),
     queryKey: [...resultKey, current],
     queryFn: async ({ signal }) =>
       normalizeResult(await request(params, signal)),
@@ -103,6 +125,10 @@ export function useQueryTable<Row extends object, Filters extends object>({
     setParams((previous) => ({ ...previous, current: 1, filters }));
   }
 
+  function resetQuery(filters: Partial<Filters>) {
+    setParams(initialParams(filters));
+  }
+
   const change: TableChange<Row> = (page, filters, sorter, extra) => {
     if (extra.action === 'paginate' && paginated) {
       setParams((previous) => {
@@ -113,13 +139,13 @@ export function useQueryTable<Row extends object, Filters extends object>({
           pageSize,
         };
       });
-    } else if (extra.action === 'sort') {
+    } else if (extra.action === 'sort' && !hasControlledSort) {
       setParams((previous) => ({
         ...previous,
         current: 1,
         sort: getSort<Row>(sorter),
       }));
-    } else if (extra.action === 'filter') {
+    } else if (extra.action === 'filter' && !hasControlledFilters) {
       setParams((previous) => ({
         ...previous,
         current: 1,
@@ -129,5 +155,5 @@ export function useQueryTable<Row extends object, Filters extends object>({
     onChange?.(page, filters, sorter, extra);
   };
 
-  return { params, paginated, result, change, search, refresh };
+  return { params, paginated, result, change, search, refresh, resetQuery };
 }

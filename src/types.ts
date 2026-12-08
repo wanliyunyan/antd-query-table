@@ -1,6 +1,7 @@
 import type { QueryKey, UseQueryOptions } from '@tanstack/react-query';
 import type {
   DatePickerProps,
+  FormInstance,
   InputNumberProps,
   InputProps,
   SelectProps,
@@ -50,17 +51,25 @@ export type QueryTableParams<Filters extends object = FiltersObject> = {
   columnFilters: ColumnFilters;
 };
 
+type ReadonlyValue<T> = T extends (...args: never[]) => unknown
+  ? T
+  : T extends object
+    ? { readonly [K in keyof T]: ReadonlyValue<T[K]> }
+    : T;
+
 export type QueryTablePage<Row> = { rows: readonly Row[]; total: number };
 export type QueryTableResult<Row> = QueryTablePage<Row> | readonly Row[];
 
 export type QueryTableHandle<Filters extends object = FiltersObject> = {
   search: (filters: Partial<Filters>) => void;
   reset: () => void;
+  resetTable: () => void;
   refresh: () => Promise<void>;
 };
 
 export type QueryTableContext<Filters extends object = FiltersObject> =
   QueryTableHandle<Filters> & {
+    readonly params: ReadonlyValue<QueryTableParams<Filters>>;
     fetching: boolean;
     error: unknown;
     total: number | undefined;
@@ -91,6 +100,8 @@ export type QueryTableProps<
   search?:
     | boolean
     | {
+        form?: FormInstance;
+        resetTable?: boolean;
         fields?: ReactNode;
         initialValues?: FiltersObject;
         mapValues?: (values: FiltersObject) => Partial<Filters>;

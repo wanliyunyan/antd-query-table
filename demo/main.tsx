@@ -1,7 +1,6 @@
 import {
   CloseCircleOutlined,
   FilterOutlined,
-  SearchOutlined,
   TableOutlined,
   UndoOutlined,
   DeleteOutlined,
@@ -43,6 +42,7 @@ import type {
 import { ExampleSource } from './ExampleSource.js';
 import { examples, responseAdapters } from './examples.js';
 import type { Example, ResponseFormat } from './examples.js';
+import IntegrationExample from './usage/IntegrationExample.js';
 import { queryMembers, sampleMembers, teams, waitForResponse } from './usage/members.js';
 import type { Filters, Member, Mode } from './usage/members.js';
 import './style.css';
@@ -148,10 +148,9 @@ const columns: QueryTableColumn<Member>[] = [
   },
 ];
 
-const client = new QueryClient();
-const demoQueryOptions = {
-  refetchOnWindowFocus: 'always',
-} as const;
+const client = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: 'always' } },
+});
 
 function UpdateStatus({
   fetching,
@@ -203,7 +202,6 @@ function MemberExample({
     count: number;
   }>();
   const [response, setResponse] = useState<{ raw: object; mapped: object }>();
-  const [resetCount, setResetCount] = useState(0);
   const [form] = Form.useForm<{ memberId?: number }>();
   const failNextRequest = useRef(false);
   const linked = example === 'linked';
@@ -298,7 +296,6 @@ function MemberExample({
               queryKey={[...queryKey, format]}
               columns={basicColumns}
               request={requestMembers}
-              queryOptions={demoQueryOptions}
               toolbar={({ fetching, refresh, error, total }) => (
                 <Flex
                   className="toolbar"
@@ -352,10 +349,8 @@ function MemberExample({
           />
         </div>
         <QueryTable<Member, Filters>
-          key={resetCount}
           queryKey={queryKey}
           request={requestMembers}
-          queryOptions={demoQueryOptions}
           columns={linked ? linkedColumns : columns}
           pagination={
             mode === 'paged'
@@ -366,7 +361,10 @@ function MemberExample({
                 }
               : false
           }
-          labels={{ error: '模拟请求失败，请重试' }}
+          labels={{
+            error: '模拟请求失败，请重试',
+            reset: linked ? '重置搜索' : undefined,
+          }}
           locale={{
             emptyText: (
               <Empty
@@ -382,7 +380,21 @@ function MemberExample({
           }}
           search={
             linked
-              ? false
+              ? {
+                  form,
+                  fields: (
+                    <Form.Item
+                      name="memberId"
+                      label="成员编号"
+                      rules={[{ type: 'number', min: 1, message: '编号至少为 1' }]}
+                    >
+                      <InputNumber placeholder="例如 17" precision={0} className="member-id" />
+                    </Form.Item>
+                  ),
+                  mapValues: ({ memberId }) => ({
+                    memberId: typeof memberId === 'number' ? memberId : undefined,
+                  }),
+                }
               : {
                   ...(example === 'fields'
                     ? {
@@ -419,7 +431,7 @@ function MemberExample({
                   }),
                 }
           }
-          toolbar={({ fetching, refresh, total, error }) => (
+          toolbar={({ fetching, refresh, total, error, params }) => (
             <Flex
               justify="space-between"
               align="center"
@@ -431,6 +443,9 @@ function MemberExample({
                 <h2>成员列表</h2>
                 {total !== undefined && (
                   <span className="result-count">共 {total} 人</span>
+                )}
+                {linked && mode === 'paged' && (
+                  <span className="result-count">第 {params.current} 页 · 每页 {params.pageSize} 条</span>
                 )}
                 <UpdateStatus fetching={fetching} error={error} total={total} />
               </Flex>
@@ -482,77 +497,35 @@ function MemberExample({
               </Flex>
             </Flex>
           )}
-          renderLayout={({ searchForm, search, toolbar, errorView, table }) => (
+          renderLayout={({ searchForm, toolbar, errorView, table, params, resetTable }) => (
             <>
               <section className="panel filter-panel" aria-label="筛选成员">
                 {linked ? (
-                  <Form
-                    form={form}
-                    layout="vertical"
-                    onFinish={({ memberId }) =>
-                      search({ memberId: memberId ?? undefined })
-                    }
-                  >
-                    <Flex gap="small" align="end" wrap>
-                      <Form.Item
-                        name="memberId"
-                        label="成员编号"
-                        rules={[
-                          { type: 'number', min: 1, message: '编号至少为 1' },
-                        ]}
-                      >
-                        <InputNumber
-                          placeholder="例如 17"
-                          precision={0}
-                          className="member-id"
-                        />
-                      </Form.Item>
-                      <Form.Item>
-                        <Flex gap="small" wrap>
-                          <Button
-                            type="primary"
-                            htmlType="submit"
-                            icon={<SearchOutlined aria-hidden />}
-                          >
-                            查询
-                          </Button>
-                          <Button
-                            icon={<FilterOutlined aria-hidden />}
-                            onClick={() => findMember(17)}
-                          >
-                            查找成员 17
-                          </Button>
-                          <Button
-                            icon={<UndoOutlined aria-hidden />}
-                            onClick={() => {
-                              form.resetFields();
-                              search({});
-                            }}
-                          >
-                            重置搜索
-                          </Button>
-                          <Button
-                            icon={<UndoOutlined aria-hidden />}
-                            onClick={() => {
-                              form.resetFields();
-                              setSelectedRowKeys([]);
-                              setResetCount((count) => count + 1);
-                            }}
-                          >
-                            整表重置
-                          </Button>
-                        </Flex>
-                      </Form.Item>
-                    </Flex>
-                  </Form>
-                ) : (
-                  searchForm
-                )}
+                  <Flex align="end" gap="0 8px" wrap>
+                    {searchForm}
+                    <Form.Item>
+                      <Flex gap="small" wrap>
+                        <Button icon={<FilterOutlined aria-hidden />} onClick={() => findMember(17)}>
+                          查找成员 17
+                        </Button>
+                        <Button icon={<UndoOutlined aria-hidden />} onClick={resetTable}>
+                          整表重置
+                        </Button>
+                      </Flex>
+                    </Form.Item>
+                  </Flex>
+                ) : searchForm}
               </section>
               <section className="panel table-panel" aria-label="成员列表">
                 {toolbar}
                 {errorView}
                 {table}
+                {linked && (
+                  <details>
+                    <summary>当前生效的查询参数</summary>
+                    <pre>{JSON.stringify(params, null, 2)}</pre>
+                  </details>
+                )}
               </section>
             </>
           )}
@@ -566,9 +539,30 @@ function MemberExample({
   );
 }
 
+function IntegrationPreview() {
+  const [request, setRequest] = useState<{ params: object; count: number }>();
+
+  return (
+    <div className="example-grid">
+      <div className="example-workspace">
+        <IntegrationExample
+          onRequest={(params) => setRequest((previous) => ({
+            params,
+            count: (previous?.count ?? 0) + 1,
+          }))}
+        />
+      </div>
+      <ExampleSource snippets={examples.integration.snippets} request={request} />
+    </div>
+  );
+}
+
 function Demo() {
   const members = useRef(sampleMembers);
-  const [example, setExample] = useState<Example>('basic');
+  const [example, setExample] = useState<Example>(() => {
+    const name = new URLSearchParams(window.location.search).get('example');
+    return name && Object.hasOwn(examples, name) ? (name as Example) : 'basic';
+  });
 
   return (
     <main className="page">
@@ -594,7 +588,11 @@ function Demo() {
           children: (
             <>
               <p className="example-description">{examples[key].description}</p>
-              <MemberExample example={key} members={members} />
+              {key === 'integration' ? (
+                <IntegrationPreview />
+              ) : (
+                <MemberExample example={key} members={members} />
+              )}
             </>
           ),
         }))}

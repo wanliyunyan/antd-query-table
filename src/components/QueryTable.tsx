@@ -1,11 +1,13 @@
 import { ReloadOutlined } from '@ant-design/icons';
 import { hashKey } from '@tanstack/react-query';
 import { Alert, Button, Flex, Form, Table } from 'antd';
+import type { FormInstance } from 'antd';
 import {
   forwardRef,
   useId,
   useImperativeHandle,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import type { ForwardedRef, ReactNode, RefAttributes } from 'react';
@@ -13,6 +15,7 @@ import type { ForwardedRef, ReactNode, RefAttributes } from 'react';
 import { useQueryTable } from '../hooks/useQueryTable.js';
 import type {
   FiltersObject,
+  QueryTableContext,
   QueryTableHandle,
   QueryTableProps,
 } from '../types.js';
@@ -41,7 +44,9 @@ function QueryTableView<Row extends object, Filters extends object>({
 }: QueryTableProps<Row, Filters> & {
   handle: ForwardedRef<QueryTableHandle<Filters>>;
 }) {
-  const [form] = Form.useForm<FiltersObject>();
+  const [internalForm] = Form.useForm<FiltersObject>();
+  const mountedForm = useRef<FormInstance<FiltersObject>>(null);
+  const [tableVersion, setTableVersion] = useState(0);
   const formName = useId();
   // Ant Design can include hidden columns in filter events.
   const displayColumns = useMemo(
@@ -50,6 +55,7 @@ function QueryTableView<Row extends object, Filters extends object>({
   );
   const searchConfig =
     typeof searchOption === 'object' ? searchOption : undefined;
+  const form = searchConfig?.form ?? internalForm;
   const generatedFields =
     searchOption && searchConfig?.fields === undefined
       ? renderSearchFields<Row>(columns ?? [])
@@ -67,31 +73,56 @@ function QueryTableView<Row extends object, Filters extends object>({
       initialFilters ??
       (searchConfig?.initialValues && searchConfig.mapValues?.(values)) ??
       (values as Partial<Filters>);
-    return { values, filters };
-  });
-  const { params, paginated, result, change, search, refresh } = useQueryTable<
-    Row,
-    Filters
-  >({
-    columns: displayColumns,
-    queryKey,
-    request,
-    pagination,
-    initialFilters: defaults.filters,
-    queryOptions,
-    onChange,
+    return { values, filters, explicitFilters: initialFilters };
   });
 
-  function reset() {
-    if (showSearch) form.resetFields();
-    search(defaults.filters);
+  function mapFilters(values: FiltersObject): Partial<Filters> {
+    return searchConfig?.mapValues?.(values) ?? (values as Partial<Filters>);
   }
 
-  useImperativeHandle(handle, () => ({ search, reset, refresh }));
+  function readDefaultFilters() {
+    return (
+      defaults.explicitFilters ??
+      (mountedForm.current ? mapFilters(form.getFieldsValue(true)) : defaults.filters)
+    );
+  }
+
+  const { params, paginated, result, change, search, refresh, resetQuery } =
+    useQueryTable<Row, Filters>({
+      columns: displayColumns,
+      queryKey,
+      request,
+      pagination,
+      initialFilters: defaults.filters,
+      readInitialFilters:
+        showSearch && defaults.explicitFilters === undefined ? readDefaultFilters : undefined,
+      queryOptions,
+      onChange,
+    });
+
+  function resetTable() {
+    if (mountedForm.current) form.resetFields();
+    resetQuery(readDefaultFilters());
+    // Reapply Ant Design's default sort and filter state to uncontrolled columns.
+    setTableVersion((version) => version + 1);
+  }
+
+  function reset() {
+    if (searchConfig?.resetTable) {
+      resetTable();
+      return;
+    }
+    if (mountedForm.current) form.resetFields();
+    search(readDefaultFilters());
+  }
+
+  useImperativeHandle(handle, () => ({ search, reset, resetTable, refresh }));
 
   const context = {
+    params: params as QueryTableContext<Filters>['params'],
     search,
     reset,
+    resetTable,
     refresh,
     fetching: result.isFetching,
     error: result.error,
@@ -101,14 +132,11 @@ function QueryTableView<Row extends object, Filters extends object>({
     <SearchForm
       name={formName}
       form={form}
+      formRef={mountedForm}
       initialValues={defaults.values}
       fields={searchFields}
       labels={labels}
-      onFinish={(values) =>
-        search(
-          searchConfig?.mapValues?.(values) ?? (values as Partial<Filters>),
-        )
-      }
+      onFinish={(values) => search(mapFilters(values))}
       reset={reset}
     />
   );
@@ -135,6 +163,7 @@ function QueryTableView<Row extends object, Filters extends object>({
   const table = (
     <div aria-busy={isTableLoading}>
       <Table<Row>
+        key={tableVersion}
         {...tableProps}
         columns={displayColumns}
         rowKey={rowKey}

@@ -9,7 +9,7 @@ import {
   Select,
 } from 'antd';
 import type { FormInstance } from 'antd';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement, ReactNode, Ref } from 'react';
 
 import type {
   ColumnSearch,
@@ -70,6 +70,7 @@ export function renderSearchFields<Row extends object>(
 type SearchFormProps = {
   name: string;
   form: FormInstance<FiltersObject>;
+  formRef: Ref<FormInstance<FiltersObject>>;
   initialValues: FiltersObject;
   fields: ReactNode;
   labels?: QueryTableProps<object>['labels'];
@@ -80,6 +81,7 @@ type SearchFormProps = {
 export function SearchForm({
   name,
   form,
+  formRef,
   initialValues,
   fields,
   labels,
@@ -90,6 +92,7 @@ export function SearchForm({
     <Form
       name={name}
       form={form}
+      ref={formRef}
       layout="vertical"
       initialValues={initialValues}
       onFinish={onFinish}

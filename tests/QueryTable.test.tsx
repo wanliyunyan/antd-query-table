@@ -122,6 +122,71 @@ it('submits typed search values from page one, repeats identical search, and res
   );
 }, 10_000);
 
+it('validates and maps values submitted through a caller-owned search form', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } });
+  const request = vi.fn(async (_params: QueryTableParams<Filters>) => ({
+    rows: [{ id: 1, name: 'Row 1' }],
+    total: 1,
+  }));
+
+  function Page() {
+    const [form] = Form.useForm<{ term: string }>();
+    return (
+      <>
+        <button onClick={() => { form.setFieldValue('term', 'x'); form.submit(); }}>Invalid</button>
+        <button onClick={() => { form.setFieldValue('term', ' target '); form.submit(); }}>Apply</button>
+        <QueryTable<Row, Filters>
+          queryKey={['external-form']}
+          request={request}
+          columns={[{ title: 'Name', dataIndex: 'name' }]}
+          search={{
+            form,
+            fields: (
+              <Form.Item name="term" label="Term" rules={[{ min: 2, message: 'Too short' }]}>
+                <Input />
+              </Form.Item>
+            ),
+            initialValues: { term: 'initial' },
+            mapValues: ({ term }) => ({ term: typeof term === 'string' ? term.trim() : undefined }),
+          }}
+        />
+      </>
+    );
+  }
+
+  render(<QueryClientProvider client={client}><Page /></QueryClientProvider>);
+  await screen.findByText('Row 1');
+  fireEvent.click(screen.getByRole('button', { name: 'Invalid' }));
+  await screen.findByText('Too short');
+  expect(request).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  await waitFor(() => expect(request.mock.lastCall?.[0].filters).toEqual({ term: 'target' }));
+  expect((screen.getByLabelText('Term') as HTMLInputElement).value).toBe(' target ');
+});
+
+it('inherits the application retry policy and accepts a per-table override', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: 1, retryDelay: 0, gcTime: 0 } },
+  });
+  const request = vi.fn<QueryTableProps<Row, Filters>['request']>()
+    .mockRejectedValueOnce(new Error('Try again'))
+    .mockResolvedValueOnce({ rows: [{ id: 1, name: 'Retried row' }], total: 1 });
+  const failingRequest = vi.fn(async () => { throw new Error('Stopped'); });
+
+  render(
+    <QueryClientProvider client={client}>
+      <QueryTable<Row, Filters> queryKey={['default-retry']} request={request} columns={[{ title: 'Name', dataIndex: 'name' }]} />
+      <QueryTable<Row, Filters> queryKey={['disabled-retry']} request={failingRequest} queryOptions={{ retry: false }} labels={{ error: 'No retry' }} />
+    </QueryClientProvider>,
+  );
+
+  await screen.findByText('Retried row');
+  await screen.findByText('No retry');
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(failingRequest).toHaveBeenCalledTimes(1);
+});
+
 it('sends native sort order, returns to page one, and clears the server sort', async () => {
   const { request } = setup();
   await screen.findByText('Row 1');
@@ -318,6 +383,138 @@ it('includes initial sort and filter settings from native columns', async () => 
     sort: [{ field: 'name', order: 'descend' }],
     columnFilters: { name: ['Row 1'] },
   });
+});
+
+it('keeps the request in sync with externally controlled sort and filter values', async () => {
+  function columns(sortOrder: 'ascend' | 'descend', filteredValue: string[] | null) {
+    return [{
+      title: 'Name',
+      dataIndex: 'name',
+      sorter: true,
+      sortOrder,
+      filters: [{ text: 'First', value: 'first' }, { text: 'Second', value: 'second' }],
+      filteredValue,
+    }];
+  }
+
+  const { request, rerender } = setup({ columns: columns('ascend', ['first']) });
+  await screen.findByText('Row 1');
+  fireEvent.click(screen.getByRole('columnheader', { name: /Name/ }));
+  expect(request).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+  await screen.findByText('Row 2');
+  rerender({ columns: columns('descend', ['second']) });
+  await screen.findByText('Row 1');
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.lastCall?.[0]).toMatchObject({
+    current: 1,
+    sort: [{ field: 'name', order: 'descend' }],
+    columnFilters: { name: ['second'] },
+  });
+});
+
+it('uses native Form.Item defaults for the first request and both kinds of reset', async () => {
+  const { request, ref } = setup({
+    search: {
+      fields: (
+        <Form.Item name="term" label="Term" initialValue=" initial ">
+          <Input />
+        </Form.Item>
+      ),
+      mapValues: ({ term }) => ({ term: typeof term === 'string' ? term.trim() : undefined }),
+    },
+  });
+  await screen.findByText('Row 1');
+  expect(request.mock.calls.map(([params]) => params.filters)).toEqual([{ term: 'initial' }]);
+
+  for (const reset of [() => ref.current?.reset(), () => ref.current?.resetTable()]) {
+    fireEvent.change(screen.getByLabelText('Term'), { target: { value: 'entered' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(request.mock.lastCall?.[0].filters).toEqual({ term: 'entered' }));
+    act(reset);
+    await waitFor(() => expect(request.mock.lastCall?.[0].filters).toEqual({ term: 'initial' }));
+    expect((screen.getByLabelText('Term') as HTMLInputElement).value).toBe(' initial ');
+  }
+});
+
+it('shares the submitted request parameters with the toolbar and layout', async () => {
+  const { request } = setup({
+    search: {
+      fields: <Form.Item name="term" label="Term"><Input /></Form.Item>,
+    },
+    toolbar: ({ params }) => <output data-testid="toolbar-params">{JSON.stringify(params)}</output>,
+    renderLayout: ({ params, searchForm, toolbar, table }) => (
+      <>
+        {searchForm}{toolbar}{table}
+        <output data-testid="layout-params">{JSON.stringify(params)}</output>
+      </>
+    ),
+  });
+
+  await screen.findByText('Row 1');
+  const readParams = (area: string) =>
+    JSON.parse(screen.getByTestId(area + '-params').textContent ?? 'null');
+  fireEvent.change(screen.getByLabelText('Term'), { target: { value: 'draft' } });
+  expect(readParams('toolbar')).toEqual(request.mock.lastCall?.[0]);
+  expect(readParams('layout').filters).toEqual({});
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(request.mock.lastCall?.[0].filters).toEqual({ term: 'draft' }));
+  expect(readParams('toolbar')).toEqual(request.mock.lastCall?.[0]);
+  expect(readParams('layout')).toEqual(request.mock.lastCall?.[0]);
+});
+
+it('restores the initial request, cache key and native table controls when resetting the table', async () => {
+  const { client, request } = setup({
+    columns: [
+      {
+        title: 'Name',
+        dataIndex: 'name',
+        sorter: true,
+        sortDirections: ['ascend', 'descend', 'ascend'],
+        defaultSortOrder: 'descend',
+        filters: [{ text: 'First', value: 'first' }, { text: 'Second', value: 'second' }],
+        defaultFilteredValue: ['first'],
+      },
+    ],
+    pagination: { defaultPageSize: 5 },
+    queryOptions: { gcTime: Infinity, staleTime: Infinity },
+    labels: { search: 'Search', reset: 'Reset search' },
+    search: {
+      resetTable: true,
+      initialValues: { term: 'initial' },
+      fields: <Form.Item name="term" label="Term"><Input /></Form.Item>,
+    },
+  });
+
+  await screen.findByText('Row 1');
+  const [initialKey] = client.getQueriesData({ queryKey: ['test'] })[0];
+  const header = () => screen.getByRole('columnheader', { name: /Name/ });
+  fireEvent.click(header());
+  await waitFor(() => expect(request.mock.lastCall?.[0].sort[0]?.order).toBe('ascend'));
+  fireEvent.click(screen.getByRole('button', { name: 'filter' }));
+  fireEvent.click(await screen.findByText('Second'));
+  fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+  await waitFor(() => expect(request.mock.lastCall?.[0].columnFilters).toEqual({ name: ['first', 'second'] }));
+  fireEvent.change(screen.getByLabelText('Term'), { target: { value: 'draft' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+  await waitFor(() => expect(request.mock.lastCall?.[0].filters).toEqual({ term: 'draft' }));
+  await screen.findByText('Row 1');
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+  await screen.findByText('Row 2');
+
+  const requestCount = request.mock.calls.length;
+  fireEvent.click(screen.getByRole('button', { name: 'Reset search' }));
+  await screen.findByText('Row 1');
+  expect(request).toHaveBeenCalledTimes(requestCount);
+  expect(client.getQueryCache().find({ queryKey: initialKey, exact: true })?.isActive()).toBe(true);
+  expect(header().getAttribute('aria-sort')).toBe('descending');
+  expect((screen.getByLabelText('Term') as HTMLInputElement).value).toBe('initial');
+  fireEvent.click(screen.getByRole('button', { name: 'filter' }));
+  const first = await screen.findByText('First');
+  const second = screen.getByText('Second');
+  expect(first.closest('li')?.querySelector('input')?.checked).toBe(true);
+  expect(second.closest('li')?.querySelector('input')?.checked).toBe(false);
 });
 
 it('excludes hidden column filters from initial and subsequent requests', async () => {

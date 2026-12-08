@@ -7,7 +7,9 @@ import type { QueryTableContext, QueryTableParams } from '../../src/index.js';
 import { queryMembers, sampleMembers, waitForResponse } from './members.js';
 import type { Filters } from './members.js';
 
-const client = new QueryClient();
+const client = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
 
 export function MembersProvider({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;

@@ -1,6 +1,7 @@
 import basicSource from './usage/BasicExample.tsx?raw';
 import columnsSource from './usage/ColumnsExample.tsx?raw';
 import fieldsSource from './usage/FieldsExample.tsx?raw';
+import integrationSource from './usage/IntegrationExample.tsx?raw';
 import linkedSource from './usage/LinkedExample.tsx?raw';
 import membersSource from './usage/members.ts?raw';
 import sharedSource from './usage/shared.tsx?raw';
@@ -48,8 +49,14 @@ export const examples = {
   linked: {
     label: '外部表单联动',
     description:
-      '点击「查找成员 17」或行内的「筛选此人」，由外部表单填值并提交。可以分别重置搜索条件或整张表。',
+      '点击「查找成员 17」由外部表单填值并提交。改变页大小、排序或筛选后，展开「当前生效的查询参数」，对照重置搜索和整表重置。',
     snippets: exampleFiles('LinkedExample.tsx', linkedSource),
+  },
+  integration: {
+    label: 'Ant Design × React Query',
+    description:
+      '先选团队再选成员，点「查询」后更新列表。也可以点行内「筛选此人」、展开详情或编辑姓名，观察各自的请求与缓存。',
+    snippets: exampleFiles('IntegrationExample.tsx', integrationSource),
   },
 };
 

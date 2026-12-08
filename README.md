@@ -16,7 +16,7 @@ npm ci
 npm run dev
 ```
 
-Demo 提供最简接入、按列配置搜索、自定义字段和外部表单联动四个示例。「按列配置搜索」可以组合查询，也可以切换「服务端分页」和「整表加载」。旁边的「最近一次请求」会显示传给 `request` 的参数。
+Demo 提供最简接入、按列配置搜索、自定义字段、外部表单联动和 Ant Design × React Query 五个示例。组合示例展示用 `Form.useWatch` 加载下拉选项、展开行后查询详情，以及用 `useMutation` 保存并刷新列表。旁边的「最近一次请求」会显示传给表格 `request` 的参数。
 
 右侧可以逐个复制示例组件、`shared.tsx` 和 `members.ts`，源码也在 [demo/usage](./demo/usage)。在使用 TypeScript 的 React 项目中安装 `antd-query-table`、`antd`、`@ant-design/icons`、`@tanstack/react-query` 和 `dayjs`，将三个文件放到同一个目录并渲染示例组件的默认导出，即可使用模拟数据运行。
 
@@ -26,7 +26,7 @@ Demo 提供最简接入、按列配置搜索、自定义字段和外部表单联
 
 ```bash
 npm pack
-npm install /path/to/antd-query-table-0.2.1.tgz
+npm install /path/to/antd-query-table-0.3.0.tgz
 ```
 
 ## 快速接入
@@ -113,6 +113,8 @@ export function UsersPage() {
 
 需要转换日期或整理参数时，传入 `search={{ mapValues }}`。已有自定义表单的页面继续使用 `search.fields`，它优先于自动生成。
 
+页面可以把 `Form.useForm()` 创建的表单实例传给 `search.form`。例如行内操作可以调用 `form.setFieldValue()` 和 `form.submit()`，走内置表单的校验、参数转换和查询流程。[完整示例](./demo/usage/IntegrationExample.tsx)
+
 ## 按浏览器时区显示时间
 
 在需要转换的列上设置 `localTime: true`。
@@ -123,32 +125,54 @@ export function UsersPage() {
 
 带 `Z` 或时区偏移的 ISO 时间按指定时区解析。省略时区的日期时间按 UTC 解析。表格按浏览器的时区显示，格式为 `YYYY-MM-DD HH:mm:ss`。纯日期按原值显示。自定义 `render` 优先，查询参数的转换由 `search.mapValues` 处理。
 
-## 常用配置
+## 在应用中配置 React Query
 
-传入 `queryOptions={{ refetchOnWindowFocus: 'always' }}`，切回页面时会按当前的筛选、排序和页码重新查询。
+QueryTable 使用应用通过 `QueryClientProvider` 提供的 `QueryClient`。在应用初始化时，可以统一设置重试、缓存和自动刷新，也可以按查询键前缀配置某一组查询。
+
+```ts
+import { QueryClient } from '@tanstack/react-query';
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: 1, refetchOnWindowFocus: false },
+  },
+});
+
+queryClient.setQueryDefaults(['users'], {
+  refetchOnWindowFocus: 'always',
+});
+```
+
+把这个实例传给 `QueryClientProvider`。使用 `queryKey={['users', tenantId]}` 的表格会继承 `['users']` 的设置，切回页面时按当前筛选、排序和页码重新查询。
+
+配置优先级从低到高依次是 `defaultOptions.queries`、`setQueryDefaults`、表格的 `queryOptions`。单张表需要特殊设置时再传 `queryOptions`，例如用 `queryOptions={{ enabled: tenantId != null }}` 等待租户就绪后自动查询。 [React Query 配置文档](https://tanstack.com/query/latest/docs/framework/react/reference/classes/QueryClient#setquerydefaults)
 
 React Query 按页码、每页条数、搜索条件、表头筛选和排序分别缓存结果。使用 React Query 默认配置时，返回仍有缓存的页会立即显示已有数据，并在后台重新请求。表格只在当前页没有数据且正在请求时显示加载动画。工具栏可以通过 `fetching` 显示后台更新状态。
 
-组件沿用应用的 `QueryClient` 缓存配置。单个表格可通过 `queryOptions.staleTime` 设置数据保鲜时间，通过 `queryOptions.gcTime` 设置未使用的缓存保留时间。Demo 的「最近一次请求」会显示实际请求次数。
+`staleTime` 控制缓存数据被视为新鲜的时间，`gcTime` 控制未使用的缓存保留时间。Demo 的「最近一次请求」会显示实际请求次数。
+
+## 常用配置
 
 | 属性                     | 用法                                                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `queryKey`               | 必填的缓存前缀。把账号、租户等影响接口结果的外部参数放进去，例如 `['users', tenantId]`。前缀变更会将表格重置到初始状态。                                                             |
 | `request`                | 接收 `{ current, pageSize, filters, sort, columnFilters }` 和 `AbortSignal`。分页模式返回当前页的 `rows` 和全部匹配行的 `total`。                                                    |
 | `search`                 | 用 `search` 启用按列生成，或传入 `fields` 定义内置表单。用 `initialValues` 设置表单初值，用 `mapValues` 将日期、选项等转为接口参数。未提供 `initialValues` 时使用 `initialFilters`。 |
-| `initialFilters`         | 首次请求和表单重置时使用的搜索条件。省略时，从表单的初值及其映射得到。                                                                                                               |
+| `initialFilters`         | 首次请求和表单重置时使用的搜索条件。省略时，从表单初值读取，包括 `Form.Item` 的 `initialValue`，并应用 `search.mapValues`。                                                             |
 | `pagination`             | 默认每页 10 行。可传 `{ defaultPageSize: 20, showSizeChanger: true }`，或用 `false` 显示完整结果。                                                                                   |
-| `toolbar`                | 接受 React 节点或渲染函数。渲染函数可读取 `total`、`fetching`、`error`，并调用 `search`、`reset`、`refresh`。                                                                        |
+| `toolbar`                | 接受 React 节点或渲染函数。渲染函数可读取 `params`、`total`、`fetching`、`error`，并调用 `search`、`reset`、`resetTable`、`refresh`。                                                |
 | `renderLayout`           | 自行安排 `searchForm`、`toolbar`、`errorView`、`table`，也可使用相同的工具栏上下文。                                                                                                 |
-| `queryOptions`           | 支持 `enabled`、`retry`、缓存时长、轮询和自动重新请求等设置。默认关闭自动重试和窗口聚焦刷新。                                                                                        |
+| `queryOptions`           | 支持 `enabled`、`retry`、缓存时长、轮询和自动重新请求等设置。组件继承 `QueryClient` 的查询默认值，这里的设置可以覆盖单张表的行为。                                             |
 | `labels` / `renderError` | 自定义查询、重置、出错和重试文案，或替换错误提示。                                                                                                                                   |
 
 - 搜索、列筛选、排序和更改每页条数会回到第一页。表单重置恢复初始搜索条件，列筛选和排序各自通过表头操作。
+- `toolbar` 和 `renderLayout` 的 `params` 是只读的已生效查询参数。可在导出按钮里读取 `filters`、`sort` 和 `columnFilters`，表单正在编辑的值会在提交后更新到 `params`。
+- 调用 `resetTable()` 会恢复搜索初值、列默认排序和筛选、每页条数，并返回第一页。设置 `search={{ resetTable: true }}` 可让内置重置按钮和 `reset()` 执行整表重置。Ant Design 未受控的选中行和展开行也会随表格重置。页面通过 `sortOrder`、`filteredValue`、`rowSelection.selectedRowKeys` 或 `expandedRowKeys` 控制的值仍由页面管理。
 - 搜索条件用于构建缓存键，请使用可 JSON 序列化的值。组件原样保留 `0`、`false` 等值。
-- 服务端排序用 `sorter: true`（多列可用 `sorter: { multiple: 1 }`）。请求中的排序字段优先使用列的 `key`，其次使用 `dataIndex`。列筛选用 `filters`，请求按列键接收选中的值。组件读取列的初始排序和筛选设置，随后通过表头交互更新服务端查询状态。需要从外部设置新的初始排序或列筛选时，可更新 `queryKey` 使表格重新初始化。
+- 服务端排序用 `sorter: true`（多列可用 `sorter: { multiple: 1 }`）。请求中的排序字段优先使用列的 `key`，其次使用 `dataIndex`。列筛选用 `filters`，请求按列键接收选中的值。页面通过 `sortOrder` 或 `filteredValue` 更新受控列时，查询和缓存键会应用最新条件并回到第一页。
 - 默认 `rowKey` 为 `id`。列表需要跨页选择时，使用受控 `rowSelection.selectedRowKeys` 和 `preserveSelectedRowKeys`。
 - 设置了 `hidden: true` 的列及其子列会从表格和列筛选配置中移除。固定的服务端筛选条件可通过 `initialFilters` 传入。服务端列筛选使用 `filters` 提供选项，再由 `request` 处理 `columnFilters`。
-- 通过 `ref` 获取 `QueryTableHandle<Filters>`，可调用 `refresh()`、`search(filters)` 和 `reset()`。自定义搜索表单可直接调用 `search`。该方法提交查询条件，表单输入由调用方管理。
+- 通过 `ref` 获取 `QueryTableHandle<Filters>`，可调用 `refresh()`、`search(filters)`、`reset()` 和 `resetTable()`。自定义搜索表单可直接调用 `search`。该方法提交查询条件，表单输入由调用方管理。
 
 ## 开发命令
 

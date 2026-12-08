@@ -96,17 +96,17 @@ export function queryMembers(
       };
 }
 
-export function waitForResponse(signal: AbortSignal) {
+export function waitForResponse(signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort);
+      signal?.removeEventListener('abort', abort);
       resolve();
     }, 350);
     function abort() {
       clearTimeout(timer);
-      reject(signal.reason);
+      reject(signal?.reason);
     }
-    if (signal.aborted) abort();
-    else signal.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
   });
 }

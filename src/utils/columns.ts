@@ -38,34 +38,51 @@ export function getSort<Row extends object>(
     });
 }
 
-export function getInitialColumnState<Row extends object>(
+export function getColumnState<Row extends object>(
   columns: TableProps<Row>['columns'],
 ) {
   const sorters: Exclude<Parameters<TableChange<Row>>[2], object[]>[] = [];
   const filtersByColumn: [string, ColumnFilters[string]][] = [];
+  const controlledFilters: [string, ColumnFilters[string]][] = [];
+  let hasControlledSort = false;
   function visit(items: NonNullable<TableProps<Row>['columns']>, path = '') {
     items.forEach((column, index) => {
       const position = path ? path + '-' + index : String(index);
-      if ('children' in column) visit(column.children, position);
       const field = 'dataIndex' in column ? column.dataIndex : undefined;
-      const key =
-        column.key ?? (Array.isArray(field) ? field.join('.') : field);
-      const order =
-        column.sortOrder === undefined
-          ? column.defaultSortOrder
-          : column.sortOrder;
-      if (key != null && order)
-        sorters.push({ column, columnKey: String(key), order });
-      const filters =
-        column.filteredValue === undefined
-          ? column.defaultFilteredValue
-          : column.filteredValue;
-      if (filters) filtersByColumn.push([String(key ?? position), filters]);
+      const key = String(
+        column.key ?? (Array.isArray(field) ? field.join('.') : field) ?? position,
+      );
+      const controlsSort = 'sortOrder' in column;
+      if (column.sorter || ('children' in column && controlsSort)) {
+        hasControlledSort ||= controlsSort;
+        const order = controlsSort ? column.sortOrder : column.defaultSortOrder;
+        if (order) sorters.push({ column, columnKey: key, order });
+      }
+      if (column.filters || column.filterDropdown !== undefined || 'onFilter' in column) {
+        if (column.filteredValue !== undefined) {
+          controlledFilters.push([key, column.filteredValue]);
+        } else if (column.defaultFilteredValue) {
+          filtersByColumn.push([key, column.defaultFilteredValue]);
+        }
+      }
+      if ('children' in column) visit(column.children, position);
     });
   }
   visit(columns ?? []);
+  const activeSorters = hasControlledSort
+    ? sorters.filter(({ column }) => column && 'sortOrder' in column)
+    : sorters;
+  const firstSingleSort = activeSorters.findIndex(
+    ({ column }) => typeof column?.sorter !== 'object' || typeof column.sorter.multiple !== 'number',
+  );
+  const sortersToApply = firstSingleSort < 0
+    ? activeSorters
+    : activeSorters.slice(0, Math.max(1, firstSingleSort));
+  const hasControlledFilters = controlledFilters.length > 0;
   return {
-    sort: getSort<Row>(sorters),
-    columnFilters: Object.fromEntries(filtersByColumn),
+    sort: getSort<Row>(sortersToApply),
+    columnFilters: Object.fromEntries(hasControlledFilters ? controlledFilters : filtersByColumn),
+    hasControlledSort,
+    hasControlledFilters,
   };
 }
