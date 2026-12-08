@@ -9,6 +9,7 @@ import {
   Select,
 } from 'antd';
 import type { FormInstance } from 'antd';
+import { useEffect } from 'react';
 import type { ReactElement, ReactNode, Ref } from 'react';
 
 import type {
@@ -71,6 +72,7 @@ type SearchFormProps = {
   name: string;
   form: FormInstance<FiltersObject>;
   formRef: Ref<FormInstance<FiltersObject>>;
+  onFormMount: (form: FormInstance<FiltersObject>) => void;
   initialValues: FiltersObject;
   fields: ReactNode;
   labels?: QueryTableProps<object>['labels'];
@@ -82,12 +84,15 @@ export function SearchForm({
   name,
   form,
   formRef,
+  onFormMount,
   initialValues,
   fields,
   labels,
   onFinish,
   reset,
 }: SearchFormProps) {
+  useEffect(() => onFormMount(form), [form, onFormMount]);
+
   return (
     <Form
       name={name}

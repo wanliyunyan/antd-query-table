@@ -438,6 +438,47 @@ it('uses native Form.Item defaults for the first request and both kinds of reset
   }
 });
 
+it('resets an external form when the query scope changes', async () => {
+  const client = new QueryClient();
+  const request = vi.fn(async ({ filters }: QueryTableParams<Filters>) => ({
+    rows: [{ id: 1, name: filters.term ?? 'Missing' }],
+    total: 1,
+  }));
+
+  function Page({ tenant }: { tenant: string }) {
+    const [form] = Form.useForm<{ term: string }>();
+    return (
+      <QueryClientProvider client={client}>
+        <QueryTable<Row, Filters>
+          queryKey={['users', tenant]}
+          request={request}
+          columns={[{ title: 'Name', dataIndex: 'name' }]}
+          search={{
+            form,
+            initialValues: { term: tenant },
+            fields: <Form.Item name="term" label="Term"><Input /></Form.Item>,
+          }}
+        />
+      </QueryClientProvider>
+    );
+  }
+
+  const view = render(<Page tenant="Tenant A" />);
+  await screen.findByRole('cell', { name: 'Tenant A' });
+  fireEvent.change(screen.getByLabelText('Term'), { target: { value: 'Unsubmitted draft' } });
+  view.rerender(<Page tenant="Tenant A" />);
+  expect((screen.getByLabelText('Term') as HTMLInputElement).value).toBe('Unsubmitted draft');
+  expect(request).toHaveBeenCalledTimes(1);
+
+  view.rerender(<Page tenant="Tenant B" />);
+  await screen.findByRole('cell', { name: 'Tenant B' });
+  expect(request.mock.calls.map(([params]) => params.filters)).toEqual([
+    { term: 'Tenant A' },
+    { term: 'Tenant B' },
+  ]);
+  expect((screen.getByLabelText('Term') as HTMLInputElement).value).toBe('Tenant B');
+});
+
 it('shares the submitted request parameters with the toolbar and layout', async () => {
   const { request } = setup({
     search: {

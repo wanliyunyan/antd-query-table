@@ -4,6 +4,7 @@ import { Alert, Button, Flex, Form, Table } from 'antd';
 import type { FormInstance } from 'antd';
 import {
   forwardRef,
+  useCallback,
   useId,
   useImperativeHandle,
   useMemo,
@@ -40,9 +41,11 @@ function QueryTableView<Row extends object, Filters extends object>({
   rowKey = 'id',
   scroll = { x: 'max-content' },
   handle,
+  onFormMount,
   ...tableProps
 }: QueryTableProps<Row, Filters> & {
   handle: ForwardedRef<QueryTableHandle<Filters>>;
+  onFormMount: (form: FormInstance<FiltersObject>) => void;
 }) {
   const [internalForm] = Form.useForm<FiltersObject>();
   const mountedForm = useRef<FormInstance<FiltersObject>>(null);
@@ -133,6 +136,7 @@ function QueryTableView<Row extends object, Filters extends object>({
       name={formName}
       form={form}
       formRef={mountedForm}
+      onFormMount={onFormMount}
       initialValues={defaults.values}
       fields={searchFields}
       labels={labels}
@@ -218,11 +222,23 @@ export const QueryTable = forwardRef(function QueryTable<
   props: QueryTableProps<Row, Filters>,
   ref: ForwardedRef<QueryTableHandle<Filters>>,
 ) {
+  const scope = hashKey([props.queryKey, props.pagination !== false]);
+  const lastSearch = useRef<{ scope: string; form: FormInstance<FiltersObject> } | null>(null);
+  const onFormMount = useCallback(
+    (form: FormInstance<FiltersObject>) => {
+      const previous = lastSearch.current;
+      if (previous?.form === form && previous.scope !== scope) form.resetFields();
+      lastSearch.current = { scope, form };
+    },
+    [scope],
+  );
+
   return (
     <QueryTableView
-      key={hashKey([props.queryKey, props.pagination !== false])}
+      key={scope}
       {...props}
       handle={ref}
+      onFormMount={onFormMount}
     />
   );
 }) as <Row extends object, Filters extends object = FiltersObject>(
