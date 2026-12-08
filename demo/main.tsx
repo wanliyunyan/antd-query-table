@@ -1,5 +1,9 @@
 import {
   CloseCircleOutlined,
+  FilterOutlined,
+  SearchOutlined,
+  TableOutlined,
+  UndoOutlined,
   DeleteOutlined,
   ReloadOutlined,
   WarningOutlined,
@@ -14,66 +18,42 @@ import {
   ConfigProvider,
   Empty,
   Flex,
+  Form,
+  Input,
+  InputNumber,
   Popconfirm,
   Segmented,
   Tag,
+  Switch,
+  Tabs,
   Tooltip,
 } from 'antd';
 import zhCN from 'antd/es/locale/zh_CN.js';
 import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
-import type { Key } from 'react';
+import type { Key, RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { QueryTable } from '../src/index.js';
-import type { QueryTableColumn, QueryTableParams } from '../src/index.js';
+import type {
+  QueryTableColumn,
+  QueryTableContext,
+  QueryTableParams,
+} from '../src/index.js';
+import { ExampleSource } from './ExampleSource.js';
+import { examples, responseAdapters } from './examples.js';
+import type { Example, ResponseFormat } from './examples.js';
+import { queryMembers, sampleMembers, teams, waitForResponse } from './usage/members.js';
+import type { Filters, Member, Mode } from './usage/members.js';
 import './style.css';
 
-type Member = {
-  id: number;
-  name: string;
-  email: string;
-  team: string;
-  role: string;
-  active: boolean;
-  joined: string;
-};
-type Filters = {
-  keyword: string;
-  active: boolean;
-  memberId: number;
-  joinedFrom: string;
-};
-type Mode = 'paged' | 'all';
 const membersKey = ['demo', 'members'] as const;
-const names = [
-  '林晓',
-  '陈子墨',
-  '许安然',
-  '周至远',
-  '沈语宁',
-  '顾清和',
-  '宋嘉禾',
-  '叶初夏',
-  '江明轩',
-  '唐依白',
-  '程思齐',
-  '罗星垂',
-  '方沐阳',
-  '梁闻溪',
-  '何景行',
-  '苏知雨',
+
+const basicColumns: QueryTableColumn<Member>[] = [
+  { title: '成员', dataIndex: 'name' },
+  { title: '编号', dataIndex: 'id', sorter: true },
+  { title: '团队', dataIndex: 'team' },
 ];
-const teams = ['产品设计', '平台工程', '客户成功', '数据分析'];
-const sampleMembers: Member[] = Array.from({ length: 48 }, (_, index) => ({
-  id: index + 1,
-  name: names[index % names.length],
-  email: 'member' + (index + 1) + '@example.com',
-  team: teams[index % teams.length],
-  role: ['管理员', '编辑者', '观察者', '编辑者'][index % 4],
-  active: index % 6 !== 4,
-  joined: new Date(Date.UTC(2026, 10, 28 - index, 20, 30)).toISOString(),
-}));
 
 const columns: QueryTableColumn<Member>[] = [
   {
@@ -160,85 +140,122 @@ const columns: QueryTableColumn<Member>[] = [
       placeholder: '选择日期',
     },
   },
-  { title: '加入时间（UTC）', dataIndex: 'joined', key: 'joinedUtc', width: 225 },
+  {
+    title: '加入时间（UTC）',
+    dataIndex: 'joined',
+    key: 'joinedUtc',
+    width: 225,
+  },
 ];
 
-function queryMembers(
-  members: readonly Member[],
-  {
-    current,
-    pageSize,
-    filters,
-    sort,
-    columnFilters,
-  }: QueryTableParams<Filters>,
-  mode: Mode,
-) {
-  const keyword = filters.keyword?.toLowerCase() ?? '';
-  const filtered = members.filter(
-    (member) =>
-      [member.name, member.email].some((value) =>
-        value.toLowerCase().includes(keyword),
-      ) &&
-      (filters.active === undefined || filters.active === member.active) &&
-      (filters.memberId === undefined || filters.memberId === member.id) &&
-      (filters.joinedFrom === undefined ||
-        filters.joinedFrom <= member.joined) &&
-      (!columnFilters.team?.length || columnFilters.team.includes(member.team)),
-  );
-  if (sort.length) {
-    filtered.sort((a, b) => {
-      for (const { field, order } of sort) {
-        const difference =
-          field === 'joined' ? a.joined.localeCompare(b.joined) : a.id - b.id;
-        if (difference) return order === 'ascend' ? difference : -difference;
-      }
-      return 0;
-    });
-  }
-  return mode === 'all'
-    ? filtered
-    : {
-        rows: filtered.slice((current - 1) * pageSize, current * pageSize),
-        total: filtered.length,
-      };
-}
-
-function waitForResponse(signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', abort);
-      resolve();
-    }, 350);
-    function abort() {
-      clearTimeout(timer);
-      reject(signal.reason);
-    }
-    if (signal.aborted) abort();
-    else signal.addEventListener('abort', abort, { once: true });
-  });
-}
-
 const client = new QueryClient();
+const demoQueryOptions = {
+  refetchOnWindowFocus: 'always',
+} as const;
 
-function Demo() {
+function UpdateStatus({
+  fetching,
+  error,
+  total,
+}: Pick<QueryTableContext, 'fetching' | 'error' | 'total'>) {
+  let message = '';
+  if (fetching) message = '更新中';
+  else if (error != null) message = '更新失败';
+  else if (total !== undefined) message = '更新完成';
+
+  return (
+    <span className="result-count" role="status">
+      {message}
+    </span>
+  );
+}
+
+function RefreshButton({
+  fetching,
+  refresh,
+}: Pick<QueryTableContext, 'fetching' | 'refresh'>) {
+  return (
+    <Tooltip title="刷新">
+      <Button
+        aria-label="刷新"
+        icon={<ReloadOutlined aria-hidden />}
+        loading={fetching}
+        onClick={refresh}
+      />
+    </Tooltip>
+  );
+}
+
+function MemberExample({
+  example,
+  members,
+}: {
+  example: Example;
+  members: RefObject<Member[]>;
+}) {
   const queryClient = useQueryClient();
+  const [showRefresh, setShowRefresh] = useState(true);
   const [mode, setMode] = useState<Mode>('paged');
+  const [format, setFormat] = useState<ResponseFormat>('items');
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
-  const [lastRequest, setLastRequest] = useState<QueryTableParams<Filters>>();
-  const members = useRef(sampleMembers);
+  const [lastRequest, setLastRequest] = useState<{
+    params: QueryTableParams<Filters>;
+    count: number;
+  }>();
+  const [response, setResponse] = useState<{ raw: object; mapped: object }>();
+  const [resetCount, setResetCount] = useState(0);
+  const [form] = Form.useForm<{ memberId?: number }>();
   const failNextRequest = useRef(false);
+  const linked = example === 'linked';
+
+  function findMember(memberId: number) {
+    form.setFieldValue('memberId', memberId);
+    form.submit();
+  }
+
+  const linkedColumns: QueryTableColumn<Member>[] = [
+    ...columns,
+    {
+      title: '操作',
+      key: 'actions',
+      render: (_, record) => (
+        <Button
+          type="link"
+          icon={<FilterOutlined aria-hidden />}
+          onClick={() => findMember(record.id)}
+        >
+          筛选此人
+        </Button>
+      ),
+    },
+  ];
 
   async function requestMembers(
     params: QueryTableParams<Filters>,
     signal: AbortSignal,
   ) {
-    setLastRequest(params);
+    setLastRequest((previous) => ({
+      params,
+      count: (previous?.count ?? 0) + 1,
+    }));
     const fail = failNextRequest.current;
     failNextRequest.current = false;
     await waitForResponse(signal);
     if (fail) throw new Error('模拟请求失败');
-    return queryMembers(members.current, params, mode);
+    const result = queryMembers(members.current, params, mode);
+    if (example !== 'basic' || !('rows' in result)) return result;
+
+    if (format === 'records') {
+      const raw = { data: { records: result.rows, total: result.total } };
+      const mapped = { rows: raw.data.records, total: raw.data.total };
+      setResponse({ raw, mapped });
+      return mapped;
+    }
+
+    const raw = { items: result.rows, total: result.total };
+    const mapped = { rows: raw.items, total: raw.total };
+    setResponse({ raw, mapped });
+    return mapped;
   }
 
   async function removeSelectedMembers() {
@@ -248,155 +265,339 @@ function Demo() {
     await queryClient.invalidateQueries({ queryKey: membersKey });
   }
 
+  const queryKey = [...membersKey, example, mode];
+
+  if (example === 'basic') {
+    return (
+      <div className="example-grid">
+        <div className="example-workspace">
+          <Flex className="mode-bar" align="center" gap="middle" wrap>
+            <Segmented<ResponseFormat>
+              aria-label="接口返回格式"
+              value={format}
+              onChange={(nextFormat) => {
+                setResponse(undefined);
+                setFormat(nextFormat);
+              }}
+              options={[
+                { label: 'items / total', value: 'items' },
+                { label: 'data.records / data.total', value: 'records' },
+              ]}
+            />
+            <Flex align="center" gap="small">
+              <label htmlFor="show-refresh">显示刷新按钮</label>
+              <Switch
+                id="show-refresh"
+                checked={showRefresh}
+                onChange={setShowRefresh}
+              />
+            </Flex>
+          </Flex>
+          <section className="panel table-panel" aria-label="成员列表">
+            <QueryTable<Member>
+              queryKey={[...queryKey, format]}
+              columns={basicColumns}
+              request={requestMembers}
+              queryOptions={demoQueryOptions}
+              toolbar={({ fetching, refresh, error, total }) => (
+                <Flex
+                  className="toolbar"
+                  justify="space-between"
+                  align="center"
+                  gap="small"
+                >
+                  <Flex align="baseline" gap="small" wrap>
+                    <h2>成员列表</h2>
+                    <UpdateStatus
+                      fetching={fetching}
+                      error={error}
+                      total={total}
+                    />
+                  </Flex>
+                  {showRefresh && (
+                    <RefreshButton fetching={fetching} refresh={refresh} />
+                  )}
+                </Flex>
+              )}
+            />
+          </section>
+        </div>
+        <ExampleSource
+          snippets={{
+            ...examples.basic.snippets,
+            响应取数: responseAdapters[format],
+          }}
+          request={lastRequest}
+          response={response}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="example-grid">
+      <div className="example-workspace">
+        <div className="mode-bar">
+          <Segmented<Mode>
+            aria-label="数据加载方式"
+            value={mode}
+            onChange={(nextMode) => {
+              if (linked) form.resetFields();
+              setMode(nextMode);
+            }}
+            options={[
+              { label: '服务端分页', value: 'paged' },
+              { label: '整表加载', value: 'all' },
+            ]}
+          />
+        </div>
+        <QueryTable<Member, Filters>
+          key={resetCount}
+          queryKey={queryKey}
+          request={requestMembers}
+          queryOptions={demoQueryOptions}
+          columns={linked ? linkedColumns : columns}
+          pagination={
+            mode === 'paged'
+              ? {
+                  defaultPageSize: 8,
+                  showSizeChanger: true,
+                  pageSizeOptions: [8, 16, 24],
+                }
+              : false
+          }
+          labels={{ error: '模拟请求失败，请重试' }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="没有符合条件的成员"
+              />
+            ),
+          }}
+          rowSelection={{
+            selectedRowKeys,
+            onChange: setSelectedRowKeys,
+            preserveSelectedRowKeys: true,
+          }}
+          search={
+            linked
+              ? false
+              : {
+                  ...(example === 'fields'
+                    ? {
+                        fields: (
+                          <Form.Item
+                            name="keyword"
+                            label="姓名或邮箱"
+                            rules={[{ min: 2, message: '至少输入两个字符' }]}
+                          >
+                            <Input
+                              allowClear
+                              placeholder="例如 林晓"
+                              className="keyword"
+                            />
+                          </Form.Item>
+                        ),
+                        initialValues: { keyword: '林晓' },
+                      }
+                    : {}),
+                  mapValues: ({ keyword, active, memberId, joinedFrom }) => ({
+                    keyword:
+                      typeof keyword === 'string'
+                        ? keyword.trim() || undefined
+                        : undefined,
+                    active:
+                      typeof active === 'string'
+                        ? active === 'enabled'
+                        : undefined,
+                    memberId:
+                      typeof memberId === 'number' ? memberId : undefined,
+                    joinedFrom: dayjs.isDayjs(joinedFrom)
+                      ? joinedFrom.startOf('day').toISOString()
+                      : undefined,
+                  }),
+                }
+          }
+          toolbar={({ fetching, refresh, total, error }) => (
+            <Flex
+              justify="space-between"
+              align="center"
+              gap="small"
+              wrap
+              className="toolbar"
+            >
+              <Flex align="baseline" gap="small" wrap>
+                <h2>成员列表</h2>
+                {total !== undefined && (
+                  <span className="result-count">共 {total} 人</span>
+                )}
+                <UpdateStatus fetching={fetching} error={error} total={total} />
+              </Flex>
+              <Flex align="center" gap="small" wrap>
+                {selectedRowKeys.length > 0 && (
+                  <span className="result-count">
+                    已选 {selectedRowKeys.length} 项
+                  </span>
+                )}
+                {selectedRowKeys.length > 0 && (
+                  <>
+                    <Popconfirm
+                      title={`删除已选的 ${selectedRowKeys.length} 位成员？`}
+                      description="删除仅作用于当前演示，重新加载页面可恢复数据。"
+                      okText="确认删除"
+                      cancelText="取消"
+                      okButtonProps={{
+                        danger: true,
+                        icon: <DeleteOutlined aria-hidden />,
+                      }}
+                      cancelButtonProps={{
+                        icon: <CloseCircleOutlined aria-hidden />,
+                      }}
+                      onConfirm={removeSelectedMembers}
+                    >
+                      <Button danger icon={<DeleteOutlined aria-hidden />}>
+                        删除所选
+                      </Button>
+                    </Popconfirm>
+                    <Button
+                      icon={<CloseCircleOutlined aria-hidden />}
+                      onClick={() => setSelectedRowKeys([])}
+                    >
+                      清除选择
+                    </Button>
+                  </>
+                )}
+                <Button
+                  icon={<WarningOutlined aria-hidden />}
+                  disabled={fetching}
+                  onClick={() => {
+                    failNextRequest.current = true;
+                    void refresh();
+                  }}
+                >
+                  模拟失败
+                </Button>
+                <RefreshButton fetching={fetching} refresh={refresh} />
+              </Flex>
+            </Flex>
+          )}
+          renderLayout={({ searchForm, search, toolbar, errorView, table }) => (
+            <>
+              <section className="panel filter-panel" aria-label="筛选成员">
+                {linked ? (
+                  <Form
+                    form={form}
+                    layout="vertical"
+                    onFinish={({ memberId }) =>
+                      search({ memberId: memberId ?? undefined })
+                    }
+                  >
+                    <Flex gap="small" align="end" wrap>
+                      <Form.Item
+                        name="memberId"
+                        label="成员编号"
+                        rules={[
+                          { type: 'number', min: 1, message: '编号至少为 1' },
+                        ]}
+                      >
+                        <InputNumber
+                          placeholder="例如 17"
+                          precision={0}
+                          className="member-id"
+                        />
+                      </Form.Item>
+                      <Form.Item>
+                        <Flex gap="small" wrap>
+                          <Button
+                            type="primary"
+                            htmlType="submit"
+                            icon={<SearchOutlined aria-hidden />}
+                          >
+                            查询
+                          </Button>
+                          <Button
+                            icon={<FilterOutlined aria-hidden />}
+                            onClick={() => findMember(17)}
+                          >
+                            查找成员 17
+                          </Button>
+                          <Button
+                            icon={<UndoOutlined aria-hidden />}
+                            onClick={() => {
+                              form.resetFields();
+                              search({});
+                            }}
+                          >
+                            重置搜索
+                          </Button>
+                          <Button
+                            icon={<UndoOutlined aria-hidden />}
+                            onClick={() => {
+                              form.resetFields();
+                              setSelectedRowKeys([]);
+                              setResetCount((count) => count + 1);
+                            }}
+                          >
+                            整表重置
+                          </Button>
+                        </Flex>
+                      </Form.Item>
+                    </Flex>
+                  </Form>
+                ) : (
+                  searchForm
+                )}
+              </section>
+              <section className="panel table-panel" aria-label="成员列表">
+                {toolbar}
+                {errorView}
+                {table}
+              </section>
+            </>
+          )}
+        />
+      </div>
+      <ExampleSource
+        snippets={examples[example].snippets}
+        request={lastRequest}
+      />
+    </div>
+  );
+}
+
+function Demo() {
+  const members = useRef(sampleMembers);
+  const [example, setExample] = useState<Example>('basic');
+
   return (
     <main className="page">
       <header className="header">
-        <span className="product">Ant Design QueryTable</span>
+        <span className="product">
+          <TableOutlined aria-hidden />
+          Ant Design QueryTable
+        </span>
         <a href="https://github.com/wanliyunyan/antd-query-table">GitHub</a>
       </header>
       <div className="introduction">
-        <h1>成员目录</h1>
-        <p>使用模拟数据体验搜索、分页和批量操作。</p>
+        <h1>QueryTable 示例</h1>
+        <p>在成员列表中操作，查看对应的接入代码和实际请求参数。</p>
       </div>
-      <div className="mode-bar">
-        <Segmented<Mode>
-          aria-label="数据加载方式"
-          value={mode}
-          onChange={setMode}
-          options={[
-            { label: '服务端分页', value: 'paged' },
-            { label: '整表加载', value: 'all' },
-          ]}
-        />
-      </div>
-      <QueryTable<Member, Filters>
-        queryKey={[...membersKey, mode]}
-        request={requestMembers}
-        columns={columns}
-        pagination={
-          mode === 'paged'
-            ? {
-                defaultPageSize: 8,
-                showSizeChanger: true,
-                pageSizeOptions: [8, 16, 24],
-              }
-            : false
-        }
-        labels={{ error: '模拟请求失败，请重试' }}
-        locale={{
-          emptyText: (
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="没有符合条件的成员"
-            />
+      <Tabs
+        className="example-tabs"
+        activeKey={example}
+        onChange={(key) => setExample(key as Example)}
+        destroyOnHidden
+        items={(Object.keys(examples) as Example[]).map((key) => ({
+          key,
+          label: examples[key].label,
+          children: (
+            <>
+              <p className="example-description">{examples[key].description}</p>
+              <MemberExample example={key} members={members} />
+            </>
           ),
-        }}
-        rowSelection={{
-          selectedRowKeys,
-          onChange: setSelectedRowKeys,
-          preserveSelectedRowKeys: true,
-        }}
-        search={{
-          mapValues: ({ keyword, active, memberId, joinedFrom }) => ({
-            keyword:
-              typeof keyword === 'string'
-                ? keyword.trim() || undefined
-                : undefined,
-            active:
-              typeof active === 'string' ? active === 'enabled' : undefined,
-            memberId: typeof memberId === 'number' ? memberId : undefined,
-            joinedFrom: dayjs.isDayjs(joinedFrom)
-              ? joinedFrom.startOf('day').toISOString()
-              : undefined,
-          }),
-        }}
-        toolbar={({ fetching, refresh, total }) => (
-          <Flex
-            justify="space-between"
-            align="center"
-            gap="small"
-            wrap
-            className="toolbar"
-          >
-            <Flex align="baseline" gap="small" wrap>
-              <h2>成员列表</h2>
-              {total !== undefined && (
-                <span className="result-count">共 {total} 人</span>
-              )}
-            </Flex>
-            <Flex align="center" gap="small" wrap>
-              {selectedRowKeys.length > 0 && (
-                <span className="result-count">
-                  已选 {selectedRowKeys.length} 项
-                </span>
-              )}
-              {selectedRowKeys.length > 0 && (
-                <>
-                  <Popconfirm
-                    title={`删除已选的 ${selectedRowKeys.length} 位成员？`}
-                    description="删除仅作用于当前演示，重新加载页面可恢复数据。"
-                    okText="确认删除"
-                    cancelText="取消"
-                    okButtonProps={{
-                      danger: true,
-                      icon: <DeleteOutlined aria-hidden />,
-                    }}
-                    cancelButtonProps={{
-                      icon: <CloseCircleOutlined aria-hidden />,
-                    }}
-                    onConfirm={removeSelectedMembers}
-                  >
-                    <Button danger icon={<DeleteOutlined aria-hidden />}>
-                      删除所选
-                    </Button>
-                  </Popconfirm>
-                  <Button
-                    icon={<CloseCircleOutlined aria-hidden />}
-                    onClick={() => setSelectedRowKeys([])}
-                  >
-                    清除选择
-                  </Button>
-                </>
-              )}
-              <Button
-                icon={<WarningOutlined aria-hidden />}
-                disabled={fetching}
-                onClick={() => {
-                  failNextRequest.current = true;
-                  void refresh();
-                }}
-              >
-                模拟失败
-              </Button>
-              <Tooltip title="刷新">
-                <Button
-                  aria-label="刷新"
-                  icon={<ReloadOutlined aria-hidden />}
-                  loading={fetching}
-                  onClick={refresh}
-                />
-              </Tooltip>
-            </Flex>
-          </Flex>
-        )}
-        renderLayout={({ searchForm, toolbar, errorView, table }) => (
-          <>
-            <section className="panel filter-panel" aria-label="筛选成员">
-              {searchForm}
-            </section>
-            <section className="panel table-panel" aria-label="成员列表">
-              {toolbar}
-              {lastRequest && (
-                <details className="request-details">
-                  <summary>最近一次请求</summary>
-                  <pre>{JSON.stringify(lastRequest, null, 2)}</pre>
-                </details>
-              )}
-              {errorView}
-              {table}
-            </section>
-          </>
-        )}
+        }))}
       />
     </main>
   );

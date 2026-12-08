@@ -166,6 +166,31 @@ it('clamps the current page after refresh when rows have been removed', async ()
   expect(request.mock.lastCall?.[0].current).toBe(2);
 });
 
+it('shows cached rows without blocking the table while refetching a visited page', async () => {
+  const request = vi
+    .fn<QueryTableProps<Row, Filters>['request']>()
+    .mockResolvedValueOnce({ rows: [{ id: 1, name: 'Page one row' }], total: 30 })
+    .mockResolvedValueOnce({ rows: [{ id: 2, name: 'Page two row' }], total: 30 })
+    .mockImplementation(() => new Promise(() => {}));
+  setup({
+    request,
+    queryOptions: { gcTime: Infinity },
+    toolbar: ({ fetching }) => (
+      <span role="status">{fetching ? 'Updating' : 'Ready'}</span>
+    ),
+  });
+
+  await screen.findByText('Page one row');
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+  await screen.findByText('Page two row');
+  fireEvent.click(screen.getByRole('button', { name: 'Page 1' }));
+
+  const cachedRow = screen.getByText('Page one row');
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(screen.getByRole('status').textContent).toBe('Updating');
+  expect(cachedRow.closest('[aria-busy="true"]')).toBeNull();
+});
+
 it('keeps only the total while paging and drops it when the search scope changes', async () => {
   const request = vi
     .fn<QueryTableProps<Row, Filters>['request']>()

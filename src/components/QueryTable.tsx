@@ -130,8 +130,10 @@ function QueryTableView<Row extends object, Filters extends object>({
         }
       />
     ));
+  const isTableLoading =
+    result.isFetching && (result.isPending || result.isPlaceholderData);
   const table = (
-    <div aria-busy={result.isFetching}>
+    <div aria-busy={isTableLoading}>
       <Table<Row>
         {...tableProps}
         columns={displayColumns}
@@ -139,7 +141,7 @@ function QueryTableView<Row extends object, Filters extends object>({
         scroll={scroll}
         dataSource={result.data?.rows ?? []}
         loading={
-          result.isFetching
+          isTableLoading
             ? typeof loading === 'object'
               ? { ...loading, spinning: true }
               : true
