@@ -7,79 +7,63 @@
 - 复用原生 `columns`、`rowSelection`、`scroll`、`locale` 等 Table 属性。
 - 支持加载反馈、错误重试、请求取消和删除数据后的页码校正。
 
-## 本地运行
+## 安装
 
-本地开发需要 Node.js 22.22.2（22.x）、24.15.0（24.x）或更高的受支持版本。组件以 ESM 发布，面向 React 18/19、Ant Design 6 和 TanStack Query 5.83+。
+组件以 ESM 发布，面向 React 18/19、Ant Design 6 和 TanStack Query 5.83+。在已有的 React 项目中安装所需依赖。
+
+```bash
+npm install antd@^6 @tanstack/react-query@^5.83.0
+```
+
+**安装已发布的 `0.2.1`。** 下载 `antd-query-table-0.2.1.tgz`，放到 React 项目根目录后安装。下方的最小示例可用于这个版本。[GitHub Release v0.2.1](https://github.com/wanliyunyan/antd-query-table/releases/tag/v0.2.1)
+
+```bash
+npm install ./antd-query-table-0.2.1.tgz
+```
+
+**安装仓库中的 `0.3.0`。** 本文的完整 API 和仓库 Demo 对应这个版本，其中 `search.form`、`resetTable()` 和回调中的 `params` 从 `0.3.0` 开始提供。先在本仓库根目录运行打包命令。
 
 ```bash
 npm ci
-npm run dev
+npm pack
 ```
 
-Demo 提供最简接入、按列配置搜索、自定义字段、外部表单联动和 Ant Design × React Query 五个示例。组合示例展示用 `Form.useWatch` 加载下拉选项、展开行后查询详情，以及用 `useMutation` 保存并刷新列表。旁边的「最近一次请求」会显示传给表格 `request` 的参数。
-
-右侧可以逐个复制示例组件、`shared.tsx` 和 `members.ts`，源码也在 [demo/usage](./demo/usage)。在使用 TypeScript 的 React 项目中安装 `antd-query-table`、`antd`、`@ant-design/icons`、`@tanstack/react-query` 和 `dayjs`，将三个文件放到同一个目录并渲染示例组件的默认导出，即可使用模拟数据运行。
-
-点击「模拟失败」会让下一次请求失败，随后可用「重试」恢复。在分页模式选中最后一页的全部成员并点「删除所选」，可以体验页码校正。演示使用模拟数据，重新加载页面即可恢复。
-
-可从 [GitHub Release](https://github.com/wanliyunyan/antd-query-table/releases/latest) 下载 `.tgz` 安装包，也可从这个仓库构建。
+再到 React 项目根目录安装生成的包，将路径替换为打包文件的实际位置。
 
 ```bash
-npm pack
 npm install /path/to/antd-query-table-0.3.0.tgz
 ```
 
 ## 快速接入
 
-应用已有 `QueryClientProvider` 时可以直接复用。在实际项目中，`request` 可以调用现有的 API 客户端。
+把下面的代码保存为 `UsersPage.tsx` 并渲染 `<UsersPage />`，即可用模拟数据查看列表和翻页。应用已有 `QueryClientProvider` 时，可以直接在现有 Provider 下渲染 `QueryTable`。
 
 ```tsx
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Form, Input } from 'antd';
 import { QueryTable } from 'antd-query-table';
 
 type User = { id: number; name: string; email: string };
-type Filters = { keyword: string };
 
 const client = new QueryClient();
+const users: User[] = [
+  { id: 1, name: '林晓', email: 'lin@example.com' },
+  { id: 2, name: '陈宁', email: 'chen@example.com' },
+  { id: 3, name: '周敏', email: 'zhou@example.com' },
+];
 
-export function UsersPage() {
+export default function UsersPage() {
   return (
     <QueryClientProvider client={client}>
-      <QueryTable<User, Filters>
+      <QueryTable<User>
         queryKey={['users']}
         columns={[
-          { title: '姓名', dataIndex: 'name', sorter: true },
+          { title: '姓名', dataIndex: 'name' },
           { title: '邮箱', dataIndex: 'email' },
         ]}
-        search={{
-          fields: (
-            <Form.Item name="keyword" label="关键词">
-              <Input allowClear />
-            </Form.Item>
-          ),
-          mapValues: ({ keyword }) => ({
-            keyword:
-              typeof keyword === 'string'
-                ? keyword.trim() || undefined
-                : undefined,
-          }),
-        }}
-        request={async ({ current, pageSize, filters, sort }, signal) => {
-          const params = new URLSearchParams({
-            page: String(current),
-            size: String(pageSize),
-          });
-          if (filters.keyword) params.set('q', filters.keyword);
-          if (sort[0]) {
-            params.set('sort', sort[0].field);
-            params.set('order', sort[0].order);
-          }
-          const response = await fetch('/api/users?' + params, { signal });
-          if (!response.ok) throw new Error('用户列表加载失败');
-          const { items, total }: { items: User[]; total: number } =
-            await response.json();
-          return { rows: items, total };
+        pagination={{ defaultPageSize: 2 }}
+        request={async ({ current, pageSize }) => {
+          const start = (current - 1) * pageSize;
+          return { rows: users.slice(start, start + pageSize), total: users.length };
         }}
       />
     </QueryClientProvider>
@@ -87,9 +71,64 @@ export function UsersPage() {
 }
 ```
 
+## 接入真实接口
+
+将 `request` 换成实际的 API 调用。下面假设 `/api/users` 接受从 1 开始的 `page`、每页条数 `size`、关键词 `q` 和排序参数，并返回 `{ items, total }`。`total` 是筛选后所有匹配记录的数量。将 `signal` 传给 `fetch`，组件就能取消过时的请求。
+
+```tsx
+import { Form, Input } from 'antd';
+import { QueryTable } from 'antd-query-table';
+import type { QueryTableParams } from 'antd-query-table';
+
+type User = { id: number; name: string; email: string };
+type Filters = { keyword: string };
+
+async function requestUsers(
+  { current, pageSize, filters, sort }: QueryTableParams<Filters>,
+  signal: AbortSignal,
+) {
+  const params = new URLSearchParams({ page: String(current), size: String(pageSize) });
+  if (filters.keyword) params.set('q', filters.keyword);
+  if (sort[0]) {
+    params.set('sort', sort[0].field);
+    params.set('order', sort[0].order);
+  }
+
+  const response = await fetch('/api/users?' + params, { signal });
+  if (!response.ok) throw new Error('用户列表加载失败');
+  const { items, total }: { items: User[]; total: number } = await response.json();
+  return { rows: items, total };
+}
+
+export default function UsersTable() {
+  return (
+    <QueryTable<User, Filters>
+      queryKey={['users']}
+      columns={[
+        { title: '姓名', dataIndex: 'name', sorter: true },
+        { title: '邮箱', dataIndex: 'email' },
+      ]}
+      search={{
+        fields: (
+          <Form.Item name="keyword" label="关键词">
+            <Input allowClear />
+          </Form.Item>
+        ),
+        mapValues: ({ keyword }) => ({
+          keyword: typeof keyword === 'string' ? keyword.trim() || undefined : undefined,
+        }),
+      }}
+      request={requestUsers}
+    />
+  );
+}
+```
+
+沿用快速接入里的 `QueryClientProvider`，在其中渲染 `<UsersTable />`。示例直接发送 Ant Design 的 `ascend` 或 `descend`，如果接口使用其他排序值，在 `requestUsers` 中转换。
+
 ## 从列配置生成搜索表单
 
-在表格上启用 `search`，再给需要出现在搜索表单里的列配置 `search: true`。
+沿用上一节真实接口示例里的 `User`、`Filters` 和 `requestUsers`。在表格上启用 `search`，再给需要出现在搜索表单里的列配置 `search: true`。
 
 ```tsx
 <QueryTable<User, Filters>
@@ -158,7 +197,7 @@ React Query 按页码、每页条数、搜索条件、表头筛选和排序分�
 | `queryKey`               | 必填的缓存前缀。把账号、租户等影响接口结果的外部参数放进去，例如 `['users', tenantId]`。前缀变更会将表格重置到初始状态。                                                             |
 | `request`                | 接收 `{ current, pageSize, filters, sort, columnFilters }` 和 `AbortSignal`。分页模式返回当前页的 `rows` 和全部匹配行的 `total`。                                                    |
 | `search`                 | 用 `search` 启用按列生成，或传入 `fields` 定义内置表单。用 `initialValues` 设置表单初值，用 `mapValues` 将日期、选项等转为接口参数。未提供 `initialValues` 时使用 `initialFilters`。 |
-| `initialFilters`         | 首次请求和表单重置时使用的搜索条件。省略时，从表单初值读取，包括 `Form.Item` 的 `initialValue`，并应用 `search.mapValues`。                                                             |
+| `initialFilters`         | 首次请求和表单重置时直接使用的接口条件。省略时，从表单初值读取，包括 `Form.Item` 的 `initialValue`，再应用 `search.mapValues`。                                                           |
 | `pagination`             | 默认每页 10 行。可传 `{ defaultPageSize: 20, showSizeChanger: true }`，或用 `false` 显示完整结果。                                                                                   |
 | `toolbar`                | 接受 React 节点或渲染函数。渲染函数可读取 `params`、`total`、`fetching`、`error`，并调用 `search`、`reset`、`resetTable`、`refresh`。                                                |
 | `renderLayout`           | 自行安排 `searchForm`、`toolbar`、`errorView`、`table`，也可使用相同的工具栏上下文。                                                                                                 |
@@ -171,8 +210,24 @@ React Query 按页码、每页条数、搜索条件、表头筛选和排序分�
 - 搜索条件用于构建缓存键，请使用可 JSON 序列化的值。组件原样保留 `0`、`false` 等值。
 - 服务端排序用 `sorter: true`（多列可用 `sorter: { multiple: 1 }`）。请求中的排序字段优先使用列的 `key`，其次使用 `dataIndex`。列筛选用 `filters`，请求按列键接收选中的值。页面通过 `sortOrder` 或 `filteredValue` 更新受控列时，查询和缓存键会应用最新条件并回到第一页。
 - 默认 `rowKey` 为 `id`。列表需要跨页选择时，使用受控 `rowSelection.selectedRowKeys` 和 `preserveSelectedRowKeys`。
-- 设置了 `hidden: true` 的列及其子列会从表格和列筛选配置中移除。固定的服务端筛选条件可通过 `initialFilters` 传入。服务端列筛选使用 `filters` 提供选项，再由 `request` 处理 `columnFilters`。
+- 设置了 `hidden: true` 的列及其子列会从表格和列筛选配置中移除。服务端列筛选使用列的 `filters` 提供选项，再由 `request` 处理 `columnFilters`。
+- 提交搜索会用新条件整体替换当前的 `filters`。租户 ID 等每次请求都要带上的条件应由 `request` 显式传给接口，同时加入 `queryKey`，让各租户使用各自的缓存。
 - 通过 `ref` 获取 `QueryTableHandle<Filters>`，可调用 `refresh()`、`search(filters)`、`reset()` 和 `resetTable()`。自定义搜索表单可直接调用 `search`。该方法提交查询条件，表单输入由调用方管理。
+
+## 本地运行 Demo
+
+本地开发需要 Node.js 22.22.2（22.x）、24.15.0（24.x）或更高的受支持版本。在本仓库根目录运行以下命令。
+
+```bash
+npm ci
+npm run dev
+```
+
+Demo 提供最简接入、按列配置搜索、自定义字段、外部表单联动、Ant Design × React Query 和进阶配置六个示例。组合示例展示联动下拉选项、展开行加载详情，以及保存后刷新列表。进阶配置展示受控排序和筛选、`ref`、查询策略、取消请求和自定义错误提示。「最近一次请求」会显示传给表格 `request` 的参数。
+
+右侧可以逐个复制示例组件、`shared.tsx` 和 `members.ts`。按上面的源码打包步骤在 TypeScript React 项目中安装 `0.3.0`，再运行 `npm install @ant-design/icons dayjs` 安装示例直接用到的依赖。将复制的三个文件放到同一目录，渲染示例组件的默认导出，即可使用模拟数据运行。[Demo 源码](./demo/usage)
+
+在「按列配置搜索」示例中，点击「模拟失败」会让下一次请求失败，随后可用「重试」恢复。在分页模式选中最后一页的全部成员并点「删除所选」，可以体验页码校正。演示使用模拟数据，重新加载页面即可恢复。
 
 ## 开发命令
 

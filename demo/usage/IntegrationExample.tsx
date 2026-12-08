@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Alert, Button, Descriptions, Flex, Form, Input, Modal, Select, Spin } from 'antd';
+import { Alert, Button, Card, Descriptions, Flex, Form, Input, Modal, Select, Spin } from 'antd';
 import { useRef, useState } from 'react';
 
 import { QueryTable } from '../../src/index.js';
@@ -45,7 +45,6 @@ function MemberSelect({ readMembers }: { readMembers: ReadMembers }) {
         loading={options.isFetching}
         options={options.data ?? []}
         placeholder="选择成员"
-        style={{ width: 168 }}
       />
     </Form.Item>
   );
@@ -121,6 +120,7 @@ function IntegrationTable({ onRequest }: { onRequest?: RequestObserver }) {
       <QueryTable<Member, SearchValues>
         queryKey={listKey}
         request={request}
+        scroll={{ x: 480 }}
         pagination={{ defaultPageSize: 8 }}
         columns={[
           { title: '编号', dataIndex: 'id', sorter: true },
@@ -158,7 +158,6 @@ function IntegrationTable({ onRequest }: { onRequest?: RequestObserver }) {
                   options={teams.map((team) => ({ label: team, value: team }))}
                   onChange={() => searchForm.setFieldValue('memberId', undefined)}
                   placeholder="选择团队"
-                  style={{ width: 168 }}
                 />
               </Form.Item>
               <MemberSelect readMembers={readMembers} />
@@ -167,23 +166,20 @@ function IntegrationTable({ onRequest }: { onRequest?: RequestObserver }) {
         }}
         expandable={{
           expandedRowRender: (member, _index, _indent, expanded) =>
-            expanded ? (
-              // Keep the detail layout out of the table's max-content width calculation.
-              <div style={{ contain: 'inline-size' }}>
-                <MemberDetails id={member.id} readMembers={readMembers} />
-              </div>
-            ) : null,
+            expanded ? <MemberDetails id={member.id} readMembers={readMembers} /> : null,
         }}
         toolbar={(context) => <RefreshToolbar {...context} />}
         renderLayout={({ searchForm, toolbar, errorView, table }) => (
-          <>
-            <section className="panel filter-panel" aria-label="筛选成员">{searchForm}</section>
-            <section className="panel table-panel" aria-label="成员列表">
-              <div className="toolbar">{toolbar}</div>
-              {errorView}
-              {table}
-            </section>
-          </>
+          <Flex vertical gap="middle">
+            <Card size="small" role="region" aria-label="筛选成员">{searchForm}</Card>
+            <Card size="small" role="region" aria-label="成员列表">
+              <Flex vertical gap="small">
+                {toolbar}
+                {errorView}
+                {table}
+              </Flex>
+            </Card>
+          </Flex>
         )}
       />
       {editing && (

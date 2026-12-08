@@ -1,5 +1,5 @@
 import { CheckOutlined, CopyOutlined } from '@ant-design/icons';
-import { Button, Tabs } from 'antd';
+import { Alert, Button, Card, Flex, Tabs, Typography } from 'antd';
 import { useState } from 'react';
 
 type ExampleSourceProps = {
@@ -31,28 +31,27 @@ export function ExampleSource({
   }
 
   return (
-    <aside className="example-reference" aria-label="示例代码与请求参数">
-      <section className="source-panel">
-        <header className="source-header">
-          <h2>接入代码</h2>
+    <Flex component="aside" vertical gap="small" aria-label="示例代码与请求参数">
+      <Card
+        size="small"
+        title="接入代码"
+        role="region"
+        aria-label="接入代码"
+        extra={
           <Button
             type="text"
-            icon={
-              currentCopy?.copied ? (
-                <CheckOutlined aria-hidden />
-              ) : (
-                <CopyOutlined aria-hidden />
-              )
-            }
+            icon={currentCopy?.copied ? <CheckOutlined aria-hidden /> : <CopyOutlined aria-hidden />}
             onClick={copyCode}
           >
             {currentCopy?.copied ? '已复制' : '复制'}
           </Button>
-        </header>
-        <p className="source-instructions">
+        }
+      >
+        <Typography.Text type="secondary">
           将三个源码文件保存到同一目录，渲染示例组件的默认导出即可运行。
-        </p>
+        </Typography.Text>
         <Tabs
+          size="small"
           activeKey={selected}
           onChange={(key) => {
             setSelected(key);
@@ -62,39 +61,37 @@ export function ExampleSource({
             key: label,
             label,
             children: (
-              <pre tabIndex={0}>
+              <pre className="demo-code" tabIndex={0}>
                 <code>{code}</code>
               </pre>
             ),
           }))}
         />
         {currentCopy?.copied === false && (
-          <p role="status">复制失败，可以选中代码手动复制。</p>
+          <Alert type="error" title="复制失败，可以选中代码手动复制。" />
         )}
-      </section>
+      </Card>
       {response && (
         <>
-          <section className="request-panel" aria-label="接口原始响应">
-            <h2>接口原始响应</h2>
-            <pre tabIndex={0}>{JSON.stringify(response.raw, null, 2)}</pre>
-          </section>
-          <section className="request-panel" aria-label="传给表格的数据">
-            <h2>传给表格的数据</h2>
-            <pre tabIndex={0}>{JSON.stringify(response.mapped, null, 2)}</pre>
-          </section>
+          <Card size="small" title="接口原始响应" role="region" aria-label="接口原始响应">
+            <pre className="demo-code" tabIndex={0}>{JSON.stringify(response.raw, null, 2)}</pre>
+          </Card>
+          <Card size="small" title="传给表格的数据" role="region" aria-label="传给表格的数据">
+            <pre className="demo-code" tabIndex={0}>{JSON.stringify(response.mapped, null, 2)}</pre>
+          </Card>
         </>
       )}
-      <section className="request-panel" aria-label="最近一次请求">
-        <h2>
-          最近一次请求
-          {request && (
-            <span className="result-count">已请求 {request.count} 次</span>
-          )}
-        </h2>
-        <pre tabIndex={0}>
+      <Card
+        size="small"
+        title="最近一次请求"
+        role="region"
+        aria-label="最近一次请求"
+        extra={request && <Typography.Text type="secondary">已请求 {request.count} 次</Typography.Text>}
+      >
+        <pre className="demo-code" tabIndex={0}>
           {request ? JSON.stringify(request.params, null, 2) : '等待请求…'}
         </pre>
-      </section>
-    </aside>
+      </Card>
+    </Flex>
   );
 }

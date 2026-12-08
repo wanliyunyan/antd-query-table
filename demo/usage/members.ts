@@ -96,12 +96,12 @@ export function queryMembers(
       };
 }
 
-export function waitForResponse(signal?: AbortSignal) {
+export function waitForResponse(signal?: AbortSignal, delay = 350) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', abort);
       resolve();
-    }, 350);
+    }, delay);
     function abort() {
       clearTimeout(timer);
       reject(signal?.reason);

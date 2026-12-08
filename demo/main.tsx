@@ -14,6 +14,7 @@ import {
 } from '@tanstack/react-query';
 import {
   Button,
+  Card,
   ConfigProvider,
   Empty,
   Flex,
@@ -26,6 +27,7 @@ import {
   Switch,
   Tabs,
   Tooltip,
+  Typography,
 } from 'antd';
 import zhCN from 'antd/es/locale/zh_CN.js';
 import dayjs from 'dayjs';
@@ -42,6 +44,7 @@ import type {
 import { ExampleSource } from './ExampleSource.js';
 import { examples, responseAdapters } from './examples.js';
 import type { Example, ResponseFormat } from './examples.js';
+import AdvancedExample from './usage/AdvancedExample.js';
 import IntegrationExample from './usage/IntegrationExample.js';
 import { queryMembers, sampleMembers, teams, waitForResponse } from './usage/members.js';
 import type { Filters, Member, Mode } from './usage/members.js';
@@ -65,18 +68,12 @@ const columns: QueryTableColumn<Member>[] = [
     searchProps: {
       allowClear: true,
       placeholder: '搜索成员',
-      className: 'keyword',
     },
     width: 220,
     render: (name, member) => (
-      <Flex gap="small" align="center">
-        <span className="avatar" aria-hidden="true">
-          {name.slice(0, 1)}
-        </span>
-        <span>
-          <strong className="member-name">{name}</strong>
-          <span className="member-email">{member.email}</span>
-        </span>
+      <Flex vertical>
+        <Typography.Text strong>{name}</Typography.Text>
+        <Typography.Text type="secondary">{member.email}</Typography.Text>
       </Flex>
     ),
   },
@@ -93,7 +90,6 @@ const columns: QueryTableColumn<Member>[] = [
       min: 1,
       precision: 0,
       placeholder: '例如 17',
-      className: 'member-id',
     },
   },
   {
@@ -111,7 +107,6 @@ const columns: QueryTableColumn<Member>[] = [
     searchProps: {
       allowClear: true,
       placeholder: '全部状态',
-      className: 'status',
       options: [
         { label: '已启用', value: 'enabled' },
         { label: '已停用', value: 'disabled' },
@@ -163,9 +158,7 @@ function UpdateStatus({
   else if (total !== undefined) message = '更新完成';
 
   return (
-    <span className="result-count" role="status">
-      {message}
-    </span>
+    <Typography.Text type="secondary" role="status">{message}</Typography.Text>
   );
 }
 
@@ -268,8 +261,8 @@ function MemberExample({
   if (example === 'basic') {
     return (
       <div className="example-grid">
-        <div className="example-workspace">
-          <Flex className="mode-bar" align="center" gap="middle" wrap>
+        <Flex vertical gap="middle">
+          <Flex align="center" gap="middle" wrap>
             <Segmented<ResponseFormat>
               aria-label="接口返回格式"
               value={format}
@@ -291,20 +284,19 @@ function MemberExample({
               />
             </Flex>
           </Flex>
-          <section className="panel table-panel" aria-label="成员列表">
+          <Card size="small" role="region" aria-label="成员列表">
             <QueryTable<Member>
               queryKey={[...queryKey, format]}
               columns={basicColumns}
               request={requestMembers}
               toolbar={({ fetching, refresh, error, total }) => (
                 <Flex
-                  className="toolbar"
                   justify="space-between"
                   align="center"
                   gap="small"
                 >
                   <Flex align="baseline" gap="small" wrap>
-                    <h2>成员列表</h2>
+                    <Typography.Text strong>成员列表</Typography.Text>
                     <UpdateStatus
                       fetching={fetching}
                       error={error}
@@ -317,8 +309,8 @@ function MemberExample({
                 </Flex>
               )}
             />
-          </section>
-        </div>
+          </Card>
+        </Flex>
         <ExampleSource
           snippets={{
             ...examples.basic.snippets,
@@ -333,8 +325,8 @@ function MemberExample({
 
   return (
     <div className="example-grid">
-      <div className="example-workspace">
-        <div className="mode-bar">
+      <Flex vertical gap="middle" align="stretch">
+        <div>
           <Segmented<Mode>
             aria-label="数据加载方式"
             value={mode}
@@ -388,7 +380,7 @@ function MemberExample({
                       label="成员编号"
                       rules={[{ type: 'number', min: 1, message: '编号至少为 1' }]}
                     >
-                      <InputNumber placeholder="例如 17" precision={0} className="member-id" />
+                      <InputNumber placeholder="例如 17" precision={0} />
                     </Form.Item>
                   ),
                   mapValues: ({ memberId }) => ({
@@ -407,7 +399,6 @@ function MemberExample({
                             <Input
                               allowClear
                               placeholder="例如 林晓"
-                              className="keyword"
                             />
                           </Form.Item>
                         ),
@@ -437,23 +428,20 @@ function MemberExample({
               align="center"
               gap="small"
               wrap
-              className="toolbar"
             >
               <Flex align="baseline" gap="small" wrap>
-                <h2>成员列表</h2>
+                <Typography.Text strong>成员列表</Typography.Text>
                 {total !== undefined && (
-                  <span className="result-count">共 {total} 人</span>
+                  <Typography.Text type="secondary">共 {total} 人</Typography.Text>
                 )}
                 {linked && mode === 'paged' && (
-                  <span className="result-count">第 {params.current} 页 · 每页 {params.pageSize} 条</span>
+                  <Typography.Text type="secondary">第 {params.current} 页 · 每页 {params.pageSize} 条</Typography.Text>
                 )}
                 <UpdateStatus fetching={fetching} error={error} total={total} />
               </Flex>
               <Flex align="center" gap="small" wrap>
                 {selectedRowKeys.length > 0 && (
-                  <span className="result-count">
-                    已选 {selectedRowKeys.length} 项
-                  </span>
+                  <Typography.Text type="secondary">已选 {selectedRowKeys.length} 项</Typography.Text>
                 )}
                 {selectedRowKeys.length > 0 && (
                   <>
@@ -499,9 +487,9 @@ function MemberExample({
           )}
           renderLayout={({ searchForm, toolbar, errorView, table, params, resetTable }) => (
             <>
-              <section className="panel filter-panel" aria-label="筛选成员">
+              <Card size="small" role="region" aria-label="筛选成员">
                 {linked ? (
-                  <Flex align="end" gap="0 8px" wrap>
+                  <Flex align="end" gap="small" wrap>
                     {searchForm}
                     <Form.Item>
                       <Flex gap="small" wrap>
@@ -515,22 +503,24 @@ function MemberExample({
                     </Form.Item>
                   </Flex>
                 ) : searchForm}
-              </section>
-              <section className="panel table-panel" aria-label="成员列表">
-                {toolbar}
-                {errorView}
-                {table}
-                {linked && (
-                  <details>
-                    <summary>当前生效的查询参数</summary>
-                    <pre>{JSON.stringify(params, null, 2)}</pre>
-                  </details>
-                )}
-              </section>
+              </Card>
+              <Card size="small" role="region" aria-label="成员列表">
+                <Flex vertical gap="small">
+                  {toolbar}
+                  {errorView}
+                  {table}
+                  {linked && (
+                    <details>
+                      <summary>当前生效的查询参数</summary>
+                      <pre className="demo-code">{JSON.stringify(params, null, 2)}</pre>
+                    </details>
+                  )}
+                </Flex>
+              </Card>
             </>
           )}
         />
-      </div>
+      </Flex>
       <ExampleSource
         snippets={examples[example].snippets}
         request={lastRequest}
@@ -539,20 +529,21 @@ function MemberExample({
   );
 }
 
-function IntegrationPreview() {
+function StandalonePreview({ example }: { example: 'integration' | 'advanced' }) {
   const [request, setRequest] = useState<{ params: object; count: number }>();
+  const Preview = example === 'advanced' ? AdvancedExample : IntegrationExample;
 
   return (
     <div className="example-grid">
-      <div className="example-workspace">
-        <IntegrationExample
+      <div>
+        <Preview
           onRequest={(params) => setRequest((previous) => ({
             params,
             count: (previous?.count ?? 0) + 1,
           }))}
         />
       </div>
-      <ExampleSource snippets={examples.integration.snippets} request={request} />
+      <ExampleSource snippets={examples[example].snippets} request={request} />
     </div>
   );
 }
@@ -565,20 +556,12 @@ function Demo() {
   });
 
   return (
-    <main className="page">
-      <header className="header">
-        <span className="product">
-          <TableOutlined aria-hidden />
-          Ant Design QueryTable
-        </span>
-        <a href="https://github.com/wanliyunyan/antd-query-table">GitHub</a>
-      </header>
-      <div className="introduction">
-        <h1>QueryTable 示例</h1>
-        <p>在成员列表中操作，查看对应的接入代码和实际请求参数。</p>
-      </div>
+    <main className="demo-page">
+      <Flex component="header" justify="space-between" align="center" gap="small">
+        <Typography.Title level={2}><TableOutlined aria-hidden /> QueryTable 示例</Typography.Title>
+        <Typography.Link href="https://github.com/wanliyunyan/antd-query-table">GitHub</Typography.Link>
+      </Flex>
       <Tabs
-        className="example-tabs"
         activeKey={example}
         onChange={(key) => setExample(key as Example)}
         destroyOnHidden
@@ -587,9 +570,9 @@ function Demo() {
           label: examples[key].label,
           children: (
             <>
-              <p className="example-description">{examples[key].description}</p>
-              {key === 'integration' ? (
-                <IntegrationPreview />
+              <Typography.Paragraph type="secondary">{examples[key].description}</Typography.Paragraph>
+              {key === 'integration' || key === 'advanced' ? (
+                <StandalonePreview example={key} />
               ) : (
                 <MemberExample example={key} members={members} />
               )}
@@ -602,18 +585,7 @@ function Demo() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider
-    locale={zhCN}
-    button={{ autoInsertSpace: false }}
-    theme={{
-      token: {
-        colorPrimary: '#2454a6',
-        borderRadius: 8,
-        fontFamily:
-          'Inter, system-ui, -apple-system, "PingFang SC", sans-serif',
-      },
-    }}
-  >
+  <ConfigProvider locale={zhCN}>
     <QueryClientProvider client={client}>
       <Demo />
     </QueryClientProvider>

@@ -1,3 +1,4 @@
+import advancedSource from './usage/AdvancedExample.tsx?raw';
 import basicSource from './usage/BasicExample.tsx?raw';
 import columnsSource from './usage/ColumnsExample.tsx?raw';
 import fieldsSource from './usage/FieldsExample.tsx?raw';
@@ -57,6 +58,12 @@ export const examples = {
     description:
       '先选团队再选成员，点「查询」后更新列表。也可以点行内「筛选此人」、展开详情或编辑姓名，观察各自的请求与缓存。',
     snippets: exampleFiles('IntegrationExample.tsx', integrationSource),
+  },
+  advanced: {
+    label: '进阶配置',
+    description:
+      '从表格外控制排序和筛选，试用 ref、轮询、缓存和取消请求，或模拟失败查看自定义错误提示。',
+    snippets: exampleFiles('AdvancedExample.tsx', advancedSource),
   },
 };
 
