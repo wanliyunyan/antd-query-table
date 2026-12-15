@@ -1,6 +1,6 @@
 # Ant Design QueryTable
 
-一个基于 Ant Design Table 和 TanStack Query 的 TypeScript 组件，适用于需要服务端分页、查询、排序和列筛选的后台列表。
+[`antd-query-table`](https://www.npmjs.com/package/antd-query-table) 是基于 Ant Design Table 和 TanStack Query 的 TypeScript 组件，适用于需要服务端分页、查询、排序和列筛选的后台列表。
 
 - 通过一个 `request` 接入已有接口。分页接口返回 `{ rows, total }`，整表接口可以直接返回数组。
 - 从列配置生成搜索表单，也可以用 Ant Design 的 `Form.Item` 定义字段或用 `renderLayout` 接入已有页面布局。
@@ -9,30 +9,37 @@
 
 ## 安装
 
-组件以 ESM 发布，面向 React 18/19、Ant Design 6 和 TanStack Query 5.83+。在已有的 React 项目中安装所需依赖。
+组件以 ESM 发布，支持 React 18/19、Ant Design 6 和 TanStack Query 5（5.83.0 及以上）。如果项目已安装这些依赖，直接从 npm 安装组件。
 
 ```bash
-npm install antd@^6 @tanstack/react-query@^5.83.0
+npm install antd-query-table
 ```
 
-**安装已发布的 `0.2.1`。** 下载 `antd-query-table-0.2.1.tgz`，放到 React 项目根目录后安装。下方的最小示例可用于这个版本。[GitHub Release v0.2.1](https://github.com/wanliyunyan/antd-query-table/releases/tag/v0.2.1)
+如果 React 项目还没有安装 Ant Design 和 TanStack Query，可以一起安装。
 
 ```bash
-npm install ./antd-query-table-0.2.1.tgz
+npm install antd-query-table antd@^6 @tanstack/react-query@^5.83.0
 ```
 
-**安装仓库中的 `0.3.0`。** 本文的完整 API 和仓库 Demo 对应这个版本，其中 `search.form`、`resetTable()` 和回调中的 `params` 从 `0.3.0` 开始提供。先在本仓库根目录运行打包命令。
+<details>
+<summary>从 GitHub Releases 或源码安装</summary>
+
+也可以从 [GitHub Releases](https://github.com/wanliyunyan/antd-query-table/releases/latest) 下载 `.tgz` 安装包。本文的 API 和 Demo 随 `main` 分支更新。如需使用尚未发布的功能，请从源码打包。
+
+从源码打包时，在本仓库根目录运行以下命令。
 
 ```bash
 npm ci
 npm pack
 ```
 
-再到 React 项目根目录安装生成的包，将路径替换为打包文件的实际位置。
+在 React 项目根目录运行以下命令，将路径替换为下载或生成的 `.tgz` 文件的实际路径。
 
 ```bash
-npm install /path/to/antd-query-table-0.3.0.tgz
+npm install /path/to/package.tgz
 ```
+
+</details>
 
 ## 快速接入
 
@@ -225,7 +232,7 @@ npm run dev
 
 Demo 提供最简接入、按列配置搜索、自定义字段、外部表单联动、Ant Design × React Query 和进阶配置六个示例。组合示例展示联动下拉选项、展开行加载详情，以及保存后刷新列表。进阶配置展示受控排序和筛选、`ref`、查询策略、取消请求和自定义错误提示。「最近一次请求」会显示传给表格 `request` 的参数。
 
-右侧可以逐个复制示例组件、`shared.tsx` 和 `members.ts`。按上面的源码打包步骤在 TypeScript React 项目中安装 `0.3.0`，再运行 `npm install @ant-design/icons dayjs` 安装示例直接用到的依赖。将复制的三个文件放到同一目录，渲染示例组件的默认导出，即可使用模拟数据运行。[Demo 源码](./demo/usage)
+右侧可以逐个复制示例组件、`shared.tsx` 和 `members.ts`。按[安装说明](#安装)在 TypeScript React 项目中安装组件，再运行 `npm install @ant-design/icons dayjs` 安装示例直接用到的依赖。将复制的三个文件放到同一目录，渲染示例组件的默认导出，即可使用模拟数据运行。[Demo 源码](https://github.com/wanliyunyan/antd-query-table/tree/main/demo/usage)
 
 在「按列配置搜索」示例中，点击「模拟失败」会让下一次请求失败，随后可用「重试」恢复。在分页模式选中最后一页的全部成员并点「删除所选」，可以体验页码校正。演示使用模拟数据，重新加载页面即可恢复。
 
