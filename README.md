@@ -9,41 +9,13 @@
 
 ## 安装
 
-在使用 Ant Design 和 TanStack Query 的 React 项目中运行以下命令。
+在 React 项目中运行以下命令。
 
 ```bash
 npm install antd-query-table
 ```
 
-如果还没安装 Ant Design 和 TanStack Query，可以一起安装。
-
-```bash
-npm install antd-query-table antd @tanstack/react-query
-```
-
-组件以 ESM 发布。要确认项目依赖是否兼容，可以查询 npm 上最新版声明的依赖范围。
-
-```bash
-npm view antd-query-table@latest peerDependencies
-```
-
-<details>
-<summary>从 GitHub Releases 或源码安装</summary>
-
-可以从 [GitHub Releases](https://github.com/wanliyunyan/antd-query-table/releases/latest) 下载 `.tgz` 安装包，也可以在本仓库根目录运行以下命令，从源码打包。
-
-```bash
-npm ci
-npm pack
-```
-
-在 React 项目根目录运行以下命令，将路径替换为下载或生成的 `.tgz` 文件的实际路径。
-
-```bash
-npm install /path/to/package.tgz
-```
-
-</details>
+QueryTable 使用 `antd` 渲染表格和表单，使用 `@tanstack/react-query` 请求和缓存数据。npm 通常会自动安装缺少的依赖，已有兼容版本时无需重复安装。
 
 ## 快速接入
 
