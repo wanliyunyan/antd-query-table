@@ -9,24 +9,28 @@
 
 ## 安装
 
-组件以 ESM 发布，支持 React 18/19、Ant Design 6 和 TanStack Query 5（5.83.0 及以上）。如果项目已安装这些依赖，直接从 npm 安装组件。
+在使用 Ant Design 和 TanStack Query 的 React 项目中运行以下命令。
 
 ```bash
 npm install antd-query-table
 ```
 
-如果 React 项目还没有安装 Ant Design 和 TanStack Query，可以一起安装。
+如果还没安装 Ant Design 和 TanStack Query，可以一起安装。
 
 ```bash
-npm install antd-query-table antd@^6 @tanstack/react-query@^5.83.0
+npm install antd-query-table antd @tanstack/react-query
+```
+
+组件以 ESM 发布。要确认项目依赖是否兼容，可以查询 npm 上最新版声明的依赖范围。
+
+```bash
+npm view antd-query-table@latest peerDependencies
 ```
 
 <details>
 <summary>从 GitHub Releases 或源码安装</summary>
 
-也可以从 [GitHub Releases](https://github.com/wanliyunyan/antd-query-table/releases/latest) 下载 `.tgz` 安装包。本文的 API 和 Demo 随 `main` 分支更新。如需使用尚未发布的功能，请从源码打包。
-
-从源码打包时，在本仓库根目录运行以下命令。
+可以从 [GitHub Releases](https://github.com/wanliyunyan/antd-query-table/releases/latest) 下载 `.tgz` 安装包，也可以在本仓库根目录运行以下命令，从源码打包。
 
 ```bash
 npm ci
@@ -195,7 +199,7 @@ queryClient.setQueryDefaults(['users'], {
 
 React Query 按页码、每页条数、搜索条件、表头筛选和排序分别缓存结果。使用 React Query 默认配置时，返回仍有缓存的页会立即显示已有数据，并在后台重新请求。表格只在当前页没有数据且正在请求时显示加载动画。工具栏可以通过 `fetching` 显示后台更新状态。
 
-`staleTime` 控制缓存数据被视为新鲜的时间，`gcTime` 控制未使用的缓存保留时间。Demo 的「最近一次请求」会显示实际请求次数。
+`staleTime` 控制缓存数据被视为新鲜的时间，`gcTime` 控制未使用的缓存保留时间。
 
 ## 常用配置
 
@@ -223,18 +227,16 @@ React Query 按页码、每页条数、搜索条件、表头筛选和排序分�
 
 ## 本地运行 Demo
 
-本地开发需要 Node.js 22.22.2（22.x）、24.15.0（24.x）或更高的受支持版本。在本仓库根目录运行以下命令。
+建议使用 Node.js 的活跃长期支持版（LTS）。在本仓库根目录运行以下命令。
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Demo 提供最简接入、按列配置搜索、自定义字段、外部表单联动、Ant Design × React Query 和进阶配置六个示例。组合示例展示联动下拉选项、展开行加载详情，以及保存后刷新列表。进阶配置展示受控排序和筛选、`ref`、查询策略、取消请求和自定义错误提示。「最近一次请求」会显示传给表格 `request` 的参数。
+Demo 使用模拟数据，可以体验搜索、分页、表单联动和错误重试。重新加载页面即可恢复初始数据。[查看示例源码](./demo/usage)
 
-右侧可以逐个复制示例组件、`shared.tsx` 和 `members.ts`。按[安装说明](#安装)在 TypeScript React 项目中安装组件，再运行 `npm install @ant-design/icons dayjs` 安装示例直接用到的依赖。将复制的三个文件放到同一目录，渲染示例组件的默认导出，即可使用模拟数据运行。[Demo 源码](https://github.com/wanliyunyan/antd-query-table/tree/main/demo/usage)
-
-在「按列配置搜索」示例中，点击「模拟失败」会让下一次请求失败，随后可用「重试」恢复。在分页模式选中最后一页的全部成员并点「删除所选」，可以体验页码校正。演示使用模拟数据，重新加载页面即可恢复。
+要在自己的项目中运行示例，请按[安装说明](#安装)安装组件，从 Demo 复制示例组件及其引用的本地文件，并按示例中的 `import` 安装其他依赖。
 
 ## 开发命令
 
